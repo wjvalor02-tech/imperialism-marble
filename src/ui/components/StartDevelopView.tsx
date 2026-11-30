@@ -35,7 +35,13 @@ export default function StartDevelopView({ game, pd }: { game: GameState; pd: Ex
           return (
             <label key={id} className={`dev-item ${on ? 'on' : ''}`} style={{ '--band': REGION[col.region].color } as React.CSSProperties}>
               <input type={lim === 1 ? 'radio' : 'checkbox'} name="start-dev" checked={on} onChange={() => toggle(id)} onClick={() => lim === 1 && on && toggle(id)} />
-              <span className="dev-name"><b>{col.name}</b><small>{nx.name}</small><span className="dev-desc">{col.history.split(/(?<=다\.)\s/)[0]}</span></span>
+              <span className="dev-name">
+                <b>{col.name}</b>
+                <span className="dev-stage">지금 {c.stage}단계 {col.stages[c.stage].name} → <b>{c.stage + 1}단계 {nx.name}</b></span>
+                <span className="dev-steps" aria-label={`${col.stages.length - 1}단계 중 ${c.stage}단계`}>
+                  {col.stages.slice(1).map((_, i) => <i key={i} className={i + 1 <= c.stage ? 'on' : i + 1 === c.stage + 1 ? 'next' : ''} />)}
+                </span>
+              </span>
               <span className="dev-cost">{won(nx.cost)}</span>
               <span className="dev-toll">대금 {won(col.stages[c.stage].toll)} → <b>{won(nx.toll)}</b></span>
             </label>

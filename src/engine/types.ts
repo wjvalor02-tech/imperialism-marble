@@ -17,6 +17,9 @@ export interface Settings {
   colonyIncome: number; // 출발을 지날 때 보유 식민지 1곳마다 받는 돈
   randomOrder: boolean; // 게임 시작 때 차례 순서를 추첨
   doubleRollAgain: boolean; // 주사위 2개가 더블이면 한 번 더
+  diceChoice: boolean; // 주사위 2개: 합계 또는 한 개만큼 이동할지 고름
+  noBankruptcy: boolean; // 파산 대신 국제은행 관리(채무국)로 계속 참여
+  catchUpBonus: number; // 출발 통과 시 점수 꼴찌 나라 추가 지원금 (0 = 없음)
 }
 
 export interface PlayerState {
@@ -30,6 +33,7 @@ export interface PlayerState {
   bankrupt: boolean;
   tollReceived: number; // 받은 무역대금 총액 (성찰 활동용)
   tollPaid: number;
+  receivership?: boolean; // 국제은행 관리 중(채무국): 빚을 다 갚을 때까지 새 식민지 확보 불가
 }
 
 export interface ColonyState {
@@ -39,6 +43,7 @@ export interface ColonyState {
   lastDevelopedLap: number; // 마지막으로 확보/개발한 소유국의 바퀴 수
   earned: number; // 이 식민지에서 거둔 무역대금 누계
   everOwned: PlayerId[];
+  mortgage?: number; // 담보로 받은 돈 (0/없음 = 담보 아님). 담보 중에는 무역대금·수입·개발 없음
 }
 
 export interface Alliance {
@@ -82,7 +87,8 @@ export type Pending =
   | { type: 'QUIZ'; quizId: string }
   | { type: 'DEFENSE_PROMPT'; attacker: PlayerId; defender: PlayerId; colonyId: string }
   | { type: 'ALLIANCE_PROMPT'; from: PlayerId; to: PlayerId }
-  | { type: 'DEBT'; debtor: PlayerId; charges: Charge[]; then: Continuation };
+  | { type: 'DEBT'; debtor: PlayerId; charges: Charge[]; then: Continuation }
+  | { type: 'MOVE_CHOICE'; options: number[] }; // 주사위 고르기: 이동할 칸 수 후보
 
 export type Phase = 'SETUP' | 'PLAYING' | 'GAME_OVER' | 'REFLECTION';
 
@@ -128,7 +134,8 @@ export interface GameState {
   alliances: Alliance[];
   pending: Pending | null;
   lastRoll: number[];
-  move: { seq: number; player: PlayerId | null; from: number; path: number[]; kind: 'dice' | 'jump'; passes?: number };
+  move: { seq: number; player: PlayerId | null; from: number; path: number[]; kind: 'dice' | 'jump' | 'walk'; passes?: number }; // walk: 주사위 고르기 뒤 걷기만
+  rollSeq?: number; // 이동 없이 주사위만 굴린 횟수 (굴림 연출용)
   rngSeed: number;
   log: LogEntry[];
   logSeq: number;
@@ -158,6 +165,10 @@ export type Action =
   | { type: 'SELL_FOR_DEBT'; colonyId: string }
   | { type: 'PAY_DEBT' }
   | { type: 'DECLARE_BANKRUPTCY' }
+  | { type: 'RECEIVERSHIP' } // 파산 대신 국제은행 관리: 모자란 돈을 빌려 내고 계속 참여
+  | { type: 'MORTGAGE'; colonyId: string }
+  | { type: 'REDEEM'; colonyId: string }
+  | { type: 'MOVE_CHOOSE'; steps: number }
   | { type: 'LIBERIA_WAIT' }
   | { type: 'TIME_UP' }
   | { type: 'GO_REFLECTION' }

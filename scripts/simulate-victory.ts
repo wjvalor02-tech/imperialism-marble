@@ -71,9 +71,11 @@ function play(g: number, greedy: PlayerId | null, snapshotAt: number) {
   const r = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
   let s = createGame(ALL, {}, g + 1);
   let snap: GameState | null = null;
+  let early: GameState | null = null;
   let guard = 0;
   while (s.phase === 'PLAYING' && s.turn <= MAX_TURNS && guard++ < 30000) {
     if (!snap && s.turn >= snapshotAt) snap = s;
+    if (!early && s.turn >= Math.round(MAX_TURNS / 3)) early = s;
     const me = actorOf(s);
     const forceF = process.env.FORCE_FASHODA === '1' && me === 'UK' && s.pending?.type === 'FASHODA_OFFER' && getPlayer(s, me).money >= 200;
     const a: Action = forceF ? { type: 'FASHODA', accept: true } : me === greedy ? greedyAction(s, me, r) : chooseAiAction(s, me, r);
@@ -81,7 +83,7 @@ function play(g: number, greedy: PlayerId | null, snapshotAt: number) {
     if (n === s) throw new Error(`stuck: ${s.pending?.type}`);
     s = n;
   }
-  return { s, snap: snap ?? s };
+  return { s, snap: snap ?? s, early: early ?? s };
 }
 
 const pct = (n: number, d: number) => `${((n / d) * 100).toFixed(0)}%`;
@@ -92,10 +94,18 @@ const ties: Record<string, number> = {};
 const sameAsA: Record<string, number> = {};
 const lateFlip: Record<string, number> = {};
 let ukF = 0; const ukFwin: Record<string, number> = {};
+let comeback = 0, comebackWin = 0, recv = 0, recvGames = 0;
 let bankrupt = 0, colonyTotal = 0, stageTotal = 0, unowned = 0;
 const SNAP = Math.round(MAX_TURNS * 2 / 3);
 for (let g = 0; g < GAMES; g++) {
-  const { s, snap } = play(g, null, SNAP);
+  const { s, snap, early } = play(g, null, SNAP);
+  // 역전: 1/3 시점 점수 꼴찌가 끝에 2위 안에 드는지 (실제 승리 기준)
+  const real = CRITERIA.find((c) => c.key === 'C3')!;
+  const lastEarly = rank(early, real).order.filter((id) => !early.players.find((x) => x.id === id)!.bankrupt).at(-1)!;
+  if (rank(s, real).order.slice(0, 2).includes(lastEarly)) comeback++;
+  if (rank(s, real).order[0] === lastEarly) comebackWin++;
+  recv += s.players.filter((x) => x.receivership || x.loan > 0 && x.receivership !== undefined).length;
+  if (s.players.some((x) => x.receivership)) recvGames++;
   bankrupt += s.bankruptOrder.length;
   const owned = Object.values(s.colonies).filter((c) => c.owner);
   colonyTotal += owned.length;
@@ -114,6 +124,7 @@ for (let g = 0; g < GAMES; g++) {
 }
 
 console.log(`\n■ 기본 비교 — ${GAMES}판, 30분(${MAX_TURNS}차례), 4개국 모두 게임 AI`);
+console.log(`  역전: 1/3 시점 꼴찌가 끝에 2위 안 ${pct(comeback, GAMES)} · 1위 ${pct(comebackWin, GAMES)} · 끝날 때 국제은행 관리 중인 나라가 있는 판 ${pct(recvGames, GAMES)}`);
 console.log(`  판당 파산국 ${(bankrupt / GAMES).toFixed(2)} · 끝날 때 식민지 ${(colonyTotal / GAMES).toFixed(1)}곳 소유(빈 땅 ${(unowned / GAMES).toFixed(1)}곳) · 소유 식민지 평균 단계 ${(stageTotal / colonyTotal).toFixed(2)}`);
 console.log('  기준 | 1위 영·프·독·미 | 1위 동점(본점수) | 총자산 1위와 같음 | 2/3 시점 선두가 뒤집힘');
 for (const c of CRITERIA) {

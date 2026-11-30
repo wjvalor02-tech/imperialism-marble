@@ -59,8 +59,19 @@ export function tileName(index: number): string {
   return SPECIAL_TILES[t.kind].name;
 }
 
-export const colonyToll = (s: GameState, colonyId: string) =>
-  COLONIES[colonyId].stages[s.colonies[colonyId].stage].toll;
+/** 같은 대륙 식민지를 RULES.monopolyCount곳 이상 가졌는지 (지역 독점) */
+export function hasMonopoly(s: GameState, owner: PlayerId, region: string): boolean {
+  return Object.keys(s.colonies).filter((c) => s.colonies[c].owner === owner && COLONIES[c].region === region).length >= RULES.monopolyCount;
+}
+export function monopolyRegions(s: GameState, owner: PlayerId): string[] {
+  return ['africa', 'asia', 'oceania'].filter((r) => hasMonopoly(s, owner, r));
+}
+/** 지금 이 식민지에 서면 내는 무역대금 (지역 독점이면 1.5배, 올림) */
+export const colonyToll = (s: GameState, colonyId: string) => {
+  const c = s.colonies[colonyId];
+  const base = COLONIES[colonyId].stages[c.stage].toll;
+  return c.owner && hasMonopoly(s, c.owner, COLONIES[colonyId].region) ? Math.ceil(base * RULES.monopolyMultiplier) : base;
+};
 
 export function investmentFor(colonyId: string, stage: number): number {
   return COLONIES[colonyId].stages.slice(0, stage + 1).reduce((sum, st) => sum + st.cost, 0);
@@ -90,7 +101,8 @@ export function assetRow(s: GameState, p: PlayerState): RankRow {
     id: p.id, cash: p.money, investment, loan: p.loan,
     total: p.bankrupt ? 0 : p.money + investment - p.loan,
     colonies: cols.length, stages, fashoda,
-    score: p.bankrupt ? 0 : cols.length * v.perColony + stages * v.perStage + (fashoda ? v.fashoda : 0),
+    // 남은 빚 100만원마다 −1점 (국제은행 관리·대출)
+    score: p.bankrupt ? 0 : cols.length * v.perColony + stages * v.perStage + (fashoda ? v.fashoda : 0) - Math.floor(p.loan / RULES.debtScorePer),
     bankrupt: p.bankrupt,
   };
 }

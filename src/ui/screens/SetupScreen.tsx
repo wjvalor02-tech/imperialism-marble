@@ -22,10 +22,12 @@ export default function SetupScreen({ mode, onBack }: { mode: GameMode; onBack: 
   const [pin, setPin] = useState('0000');
   const [randomOrder, setRandomOrder] = useState(true);
   const [doubleAgain, setDoubleAgain] = useState(true);
+  const [diceChoice, setDiceChoice] = useState(true);
+  const [noBankruptcy, setNoBankruptcy] = useState(true);
   const toggle = (id: PlayerNation) =>
     setNations((ns) => (ns.includes(id) ? ns.filter((x) => x !== id) : ALL.filter((x) => ns.includes(x) || x === id)));
 
-  const settings: Partial<Settings> = { startingMoney: money, timeLimitMinutes: Math.max(0, minutes), quizEnabled: quiz, developOnPassStart: passDev, diceCount: dice, randomOrder, doubleRollAgain: doubleAgain };
+  const settings: Partial<Settings> = { startingMoney: money, timeLimitMinutes: Math.max(0, minutes), quizEnabled: quiz, developOnPassStart: passDev, diceCount: dice, randomOrder, doubleRollAgain: doubleAgain, diceChoice, noBankruptcy };
   const start = () => {
     if (mode === 'single') newGame(ALL, settings, pin, { mode: 'single', me, ai: ALL.filter((x) => x !== me) });
     else if (mode === 'hotseat') newGame(nations, settings, pin, { mode: 'hotseat', ai: [] });
@@ -108,6 +110,14 @@ export default function SetupScreen({ mode, onBack }: { mode: GameMode; onBack: 
           <label className="field check">
             <input type="checkbox" checked={doubleAgain} onChange={(e) => setDoubleAgain(e.target.checked)} />
             더블이면 한 번 더 <small>주사위 2개일 때</small>
+          </label>
+          <label className="field check">
+            <input type="checkbox" checked={diceChoice} onChange={(e) => setDiceChoice(e.target.checked)} />
+            주사위 고르기 <small>합계 또는 한 개만큼 이동</small>
+          </label>
+          <label className="field check">
+            <input type="checkbox" checked={noBankruptcy} onChange={(e) => setNoBankruptcy(e.target.checked)} />
+            파산 대신 국제은행 관리 <small>끄면 원래대로 파산·탈락</small>
           </label>
         </div>
 

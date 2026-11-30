@@ -51,6 +51,9 @@ export default function CenterPanel({ game, shown = game, rolling, busy }: { gam
             <div className="dice-row">
               {game.lastRoll.length ? game.lastRoll.map((v, i) => <Dice key={i} index={i} value={v} rolling={rolling} />) : Array.from({ length: game.settings.diceCount ?? 1 }, (_, i) => <Dice key={i} index={i} value={i + 1} rolling={rolling} />)}
             </div>
+            {busy && !rolling && game.lastRoll.length > 1 && (
+              <p className="dice-sum">{game.lastRoll.join(' + ')} = <b>{game.lastRoll.reduce((a, b) => a + b, 0)}칸</b>{game.lastRoll.every((v) => v === game.lastRoll[0]) && <span className="dbl">더블!</span>}</p>
+            )}
             {idle && p.skipTurns > 0 && !twoDice ? (
               <div className="liberia-box">
                 <p>라이베리아에 묶여 있습니다 (남은 {p.skipTurns}턴)</p>

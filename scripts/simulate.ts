@@ -52,7 +52,13 @@ function botAction(s: GameState, r: () => number): Action {
     case 'KEY_CHOICE': return { type: 'CHOOSE_KEY', cardId: pd.cardIds[0] };
     case 'DEFENSE_PROMPT': return { type: 'RESPOND_DEFENSE', defend: canApply(s, { type: 'RESPOND_DEFENSE', defend: true }) };
     case 'ALLIANCE_PROMPT': return { type: 'RESPOND_ALLIANCE', accept: r() < 0.6 };
+    case 'MOVE_CHOICE': return { type: 'MOVE_CHOOSE', steps: pd.options[Math.floor(r() * pd.options.length)] };
     case 'DEBT': {
+      if (canApply(s, { type: 'RECEIVERSHIP' })) {
+        const m = Object.keys(s.colonies).find((c) => s.colonies[c].owner === pd.debtor && !s.colonies[c].mortgage);
+        if (canApply(s, { type: 'PAY_DEBT' })) return { type: 'PAY_DEBT' };
+        return m ? { type: 'MORTGAGE', colonyId: m } : { type: 'RECEIVERSHIP' };
+      }
       const debtor = getPlayer(s, pd.debtor);
       const sell = Object.keys(s.colonies).find((c) => s.colonies[c].owner === debtor.id);
       if (canApply(s, { type: 'PAY_DEBT' })) return { type: 'PAY_DEBT' };

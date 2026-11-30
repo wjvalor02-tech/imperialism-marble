@@ -1,5 +1,8 @@
-import { BOARD, COLONIES, NATIONS, SPECIAL_TILES } from '../../data/gameData';
-import { won } from '../../engine/selectors';
+import { BOARD, COLONIES, NATIONS, RULES, SPECIAL_TILES } from '../../data/gameData';
+import { canApply, redeemCost } from '../../engine/reducer';
+import { colonyToll, currentPlayer, won } from '../../engine/selectors';
+import { useGame } from '../../store/gameStore';
+import { useControlCtx } from '../controlContext';
 import type { GameState } from '../../engine/types';
 import { tileImage, tileTitle } from '../tileInfo';
 import Flag from './Flag';
@@ -8,6 +11,8 @@ import StageTable from './StageTable';
 
 /** 칸을 눌렀을 때 보는 식민지/특수칸 카드 */
 export default function ColonyModal({ game, index, onClose }: { game: GameState; index: number; onClose: () => void }) {
+  const dispatch = useGame((s) => s.dispatch);
+  const ctl = useControlCtx();
   const t = BOARD[index];
   if (t.kind === 'colony') {
     const id = t.colonyId as string;
@@ -23,6 +28,15 @@ export default function ColonyModal({ game, index, onClose }: { game: GameState;
         <p className="m-line">{col.history}</p>
         <p className="m-note">실제 역사에서의 지배국: <b>{col.historicalRuler}</b></p>
         <StageTable colonyId={id} current={c.owner ? c.stage : -1} />
+        {c.owner && colonyToll(game, id) > col.stages[c.stage].toll && <p className="m-note">🗺 지역 독점 — 무역대금 {won(colonyToll(game, id))} ({RULES.monopolyMultiplier}배)</p>}
+        {c.mortgage ? <p className="m-note">🏦 담보 중 ({won(c.mortgage)} 대출) — 무역대금·식민지 수입·개발 없음</p> : null}
+        {c.owner === currentPlayer(game).id && (ctl?.canControl ?? true) && !game.pending && (
+          <div className="btn-row">
+            {!c.mortgage
+              ? <button className="btn gold" disabled={!canApply(game, { type: 'MORTGAGE', colonyId: id })} onClick={() => dispatch({ type: 'MORTGAGE', colonyId: id })}>🏦 담보로 {won(Math.floor(c.invested * RULES.mortgageRatio))} 빌리기</button>
+              : <button className="btn primary" disabled={!canApply(game, { type: 'REDEEM', colonyId: id })} onClick={() => dispatch({ type: 'REDEEM', colonyId: id })}>🔓 {won(redeemCost(c.mortgage))} 내고 되찾기</button>}
+          </div>
+        )}
       </Modal>
     );
   }

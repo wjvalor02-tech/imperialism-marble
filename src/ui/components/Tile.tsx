@@ -32,7 +32,7 @@ export default function Tile({ index, game, occupied, onClick }: Props) {
   } else if (t.kind === 'ethiopia') price = `−${won(SPECIAL_TILES.ethiopia.fee)}`;
   else if (t.kind === 'china') price = `−${won(SPECIAL_TILES.china.fee)} · 황금열쇠`;
   else if (t.kind === 'start') price = `통행료 ${won(game.settings.passStartToll)}`;
-  else if (t.kind === 'liberia') price = '3턴 휴식';
+  else if (t.kind === 'liberia') price = `${SPECIAL_TILES.liberia.skipTurns}턴 휴식`;
   else if (t.kind === 'siam') price = '내 식민지로';
 
   const style = {
@@ -61,6 +61,7 @@ export default function Tile({ index, game, occupied, onClick }: Props) {
           </svg>
         )}
         {price && <span className="tile-price">{price}</span>}
+        {t.kind === 'colony' && game.colonies[t.colonyId as string].mortgage ? <span className="tile-mortgage">담보</span> : null}
         {owner && (
           <span className="tile-owner">
             <Flag id={owner} size={13} />

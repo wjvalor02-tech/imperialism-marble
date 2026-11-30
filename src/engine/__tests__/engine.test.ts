@@ -9,9 +9,9 @@ import type { Action, GameState, PlayerId } from '../types';
 
 const ALL: PlayerId[] = ['UK', 'FRANCE', 'GERMANY', 'USA'];
 // 테스트는 원래 규칙 수치(주사위 1개, 500만원, 식민지 수입·개발 수 제한·더블 없음)로 시나리오를 검증한다
-const BASE = { diceCount: 1, startingMoney: 500, colonyIncome: 0, startDevelopLimit: 0, doubleRollAgain: false };
+const BASE = { diceCount: 1, startingMoney: 500, colonyIncome: 0, startDevelopLimit: 0, doubleRollAgain: false, diceChoice: false, noBankruptcy: false, catchUpBonus: 0 };
 // 새 규칙(주사위 2개, 더블, 식민지 수입, 1곳 개발) 시나리오용
-const NEW = { startingMoney: 500 };
+const NEW = { startingMoney: 500, diceChoice: false, catchUpBonus: 0 };
 const newGame = () => createGame(ALL, BASE, 42);
 const keyId = (effect: string, nth = 0) => GOLDEN_KEYS.filter((k) => k.effect === effect)[nth].id;
 
@@ -162,13 +162,14 @@ describe('출발·대출', () => {
 });
 
 describe('특수칸', () => {
-  it('라이베리아: 3턴 쉬고 다음 턴에 움직인다', () => {
+  it('라이베리아: 정해진 턴만큼 쉬고 다음 턴에 움직인다', () => {
     let s = newGame();
     getPlayer(s, 'UK').position = 17;
     s = roll(s, 1);
     s = act(s, { type: 'ACK' });
-    expect(getPlayer(s, 'UK').skipTurns).toBe(3);
-    for (let i = 0; i < 3; i++) {
+    const n = SPECIAL_TILES.liberia.skipTurns;
+    expect(getPlayer(s, 'UK').skipTurns).toBe(n);
+    for (let i = 0; i < n; i++) {
       s.currentIdx = 0;
       expect(reduce(s, { type: 'ROLL_DICE' })).toBe(s); // 굴릴 수 없음
       s = act(s, { type: 'LIBERIA_WAIT' });
@@ -634,6 +635,95 @@ describe('기본 설정 (밸런스 조정 값)', () => {
     expect(money(s, 'UK')).toBe(350);
     const r = reduce(s, { type: 'ROLL_DICE' });
     expect(r.lastRoll).toHaveLength(2);
-    expect(getPlayer(r, 'UK').position).toBe(r.lastRoll[0] + r.lastRoll[1]);
+    // 주사위 고르기: 합계와 각 주사위 눈이 후보
+    expect(r.pending).toMatchObject({ type: 'MOVE_CHOICE' });
+    const sum = r.lastRoll[0] + r.lastRoll[1];
+    expect((r.pending as { options: number[] }).options).toContain(sum);
+    const m = reduce(r, { type: 'MOVE_CHOOSE', steps: sum });
+    expect(getPlayer(m, 'UK').position).toBe(sum);
+  });
+});
+
+describe('조정 9: 전략·역전·자금·파산', () => {
+  const G = { startingMoney: 500, diceChoice: true, catchUpBonus: 0 };
+
+  it('주사위 고르기: 한 개만큼 이동할 수도 있고, 후보에 없는 칸 수는 거부', () => {
+    let s = createGame(ALL, G, 3);
+    s = roll2(s, 2, 5);
+    expect(s.pending).toEqual({ type: 'MOVE_CHOICE', options: [7, 5, 2] });
+    expect(reduce(s, { type: 'MOVE_CHOOSE', steps: 4 })).toBe(s);
+    s = act(s, { type: 'MOVE_CHOOSE', steps: 2 });
+    expect(getPlayer(s, 'UK').position).toBe(2);
+    expect(s.pending).toEqual({ type: 'BUY', colonyId: 'egypt' });
+  });
+
+  it('식민지 담보: 투자액 50%를 받고, 담보 중에는 무역대금·수입이 없으며 +10%로 되찾는다', () => {
+    let s = createGame(ALL, { ...G, diceChoice: false }, 3);
+    own(s, 'egypt', 'FRANCE', 1); // 투자 70
+    own(s, 'india', 'UK', 0); // 투자 55
+    s = act(s, { type: 'MORTGAGE', colonyId: 'india' });
+    expect(money(s, 'UK')).toBe(500 + 27);
+    expect(s.colonies.india.mortgage).toBe(27);
+    // 남(프랑스)의 담보 식민지 대신, 영국의 담보 식민지에 프랑스가 서면 대금 없음
+    s.colonies.egypt.owner = 'UK';
+    s.colonies.egypt.mortgage = 35;
+    s.currentIdx = 1;
+    getPlayer(s, 'FRANCE').position = 0;
+    s = roll2(s, 1, 1); // 2칸: 이집트 (담보 중)
+    expect(s.pending).toMatchObject({ type: 'NOTICE' });
+    expect((s.pending as { lines: string[] }).lines[0]).toContain('담보');
+    s = act(s, { type: 'ACK' });
+    s.currentIdx = 0;
+    s.pending = null;
+    s = act(s, { type: 'REDEEM', colonyId: 'india' });
+    expect(s.colonies.india.mortgage).toBe(0);
+    expect(money(s, 'UK')).toBe(527 - 30); // 27 × 1.1 올림 = 30
+  });
+
+  it('파산 대신 국제은행 관리: 모자란 돈을 빌려 내고 계속 참여, 빚이 있으면 새 식민지 확보 불가', () => {
+    let s = createGame(ALL, { ...G, diceChoice: false }, 3);
+    own(s, 'egypt', 'FRANCE', 4); // 무역대금 80
+    getPlayer(s, 'UK').money = 30;
+    s = roll2(s, 1, 1); // 이집트
+    s = act(s, { type: 'PAY_TOLL', useExempt: false });
+    expect(s.pending).toMatchObject({ type: 'DEBT' });
+    expect(reduce(s, { type: 'DECLARE_BANKRUPTCY' })).toBe(s); // 파산 없음
+    s = act(s, { type: 'RECEIVERSHIP' });
+    const uk = getPlayer(s, 'UK');
+    expect(uk.bankrupt).toBe(false);
+    expect(uk.receivership).toBe(true);
+    expect(uk.loan).toBe(50);
+    expect(money(s, 'FRANCE')).toBe(580);
+    expect(computeRanking(s).find((r) => r.id === 'UK')!.score).toBe(0); // 빚 50 → 감점 0
+  });
+
+  it('저항 운동은 점수 1위 제국의 식민지에서 일어난다', () => {
+    let s = newGame();
+    own(s, 'india', 'FRANCE', 3); // 프랑스 4점 → 1위
+    own(s, 'egypt', 'USA', 1);
+    s.deck = [keyId('RESISTANCE')];
+    s.discard = [];
+    getPlayer(s, 'USA').position = 8;
+    s.currentIdx = 3;
+    s = roll(s, 1);
+    expect(s.colonies.india.stage).toBe(2);
+    expect(s.colonies.egypt.stage).toBe(1);
+  });
+
+  it('후발 제국 지원: 출발을 지날 때 점수 꼴찌면 20만원 더', () => {
+    let s = createGame(ALL, { ...G, diceChoice: false, catchUpBonus: 20, colonyIncome: 0 }, 3);
+    own(s, 'india', 'FRANCE', 0);
+    getPlayer(s, 'UK').position = 22;
+    s = roll2(s, 1, 2); // 출발 통과
+    expect(money(s, 'UK')).toBe(500 - 10 + 20);
+  });
+
+  it('지역 독점: 같은 대륙 3곳 이상이면 그 대륙 무역대금 1.5배', () => {
+    let s = createGame(ALL, { ...G, diceChoice: false }, 3);
+    own(s, 'egypt', 'FRANCE', 1); // 15
+    own(s, 'morocco', 'FRANCE', 0);
+    own(s, 'algeria', 'FRANCE', 0);
+    s = roll2(s, 1, 1); // 이집트
+    expect(s.pending).toMatchObject({ type: 'PAY_TOLL', amount: 23 }); // 15 × 1.5 올림
   });
 });

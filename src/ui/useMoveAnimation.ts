@@ -21,11 +21,27 @@ export function useMoveAnimation(game: GameState) {
   const [busy, setBusy] = useState(false);
   const [walker, setWalker] = useState<PlayerId | null>(null);
   const seqRef = useRef(game.move.seq);
+  const rollRef = useRef(game.rollSeq ?? 0);
   const busyRef = useRef(false);
   const gameRef = useRef(game);
   gameRef.current = game;
 
   const pendingMove = game.move.seq > seqRef.current && !!game.move.player;
+  const pendingRoll = (game.rollSeq ?? 0) > rollRef.current;
+
+  // 굴림만 (이동은 나중에 고름): 주사위를 굴리는 동안 busy
+  useEffect(() => {
+    const seq = game.rollSeq ?? 0;
+    if (seq <= rollRef.current) { rollRef.current = seq; return; }
+    rollRef.current = seq;
+    busyRef.current = true;
+    setBusy(true);
+    setRolling(true);
+    sound.dice();
+    const t = window.setTimeout(() => { setRolling(false); busyRef.current = false; setBusy(false); }, ROLL_MS + 100);
+    return () => clearTimeout(t);
+  }, [game.rollSeq]); // eslint-disable-line react-hooks/exhaustive-deps
+
 
   useEffect(() => {
     const seq = game.move.seq;
@@ -81,7 +97,7 @@ export function useMoveAnimation(game: GameState) {
   return {
     disp,
     walker,
-    rolling: rolling || (pendingMove && game.move.kind === 'dice'),
-    busy: busy || pendingMove,
+    rolling: rolling || pendingRoll || (pendingMove && game.move.kind === 'dice'),
+    busy: busy || pendingMove || pendingRoll,
   };
 }

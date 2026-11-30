@@ -1,8 +1,8 @@
 // AI 플레이어: 지금 상태에서 AI 나라가 낼 액션을 고른다 (순수 함수, rand만 주입).
-import { COLONIES, SPECIAL_TILES } from '../data/gameData';
+import { BOARD, COLONIES, SPECIAL_TILES } from '../data/gameData';
 import { QUIZZES } from '../data/quiz';
-import { canApply } from './reducer';
-import { getPlayer, isAllied, keyById, ownedColonies } from './selectors';
+import { canApply, redeemCost } from './reducer';
+import { colonyToll, getPlayer, isAllied, keyById, ownedColonies } from './selectors';
 import type { Action, GameState, PlayerId } from './types';
 
 const RESERVE = 60; // 무역대금·통행료에 대비해 남겨 두는 돈
@@ -40,6 +40,9 @@ export function chooseAiAction(s: GameState, me: PlayerId, rand: () => number = 
         if (c) return { type: 'USE_KEY', cardId: id, targetColonyId: c };
       }
     }
+    // 여유가 있으면 담보를 되찾는다
+    const red = ownedColonies(s, me).find((c) => s.colonies[c].mortgage && p.money - redeemCost(s.colonies[c].mortgage ?? 0) >= RESERVE * 2);
+    if (red) return { type: 'REDEEM', colonyId: red };
     return { type: 'ROLL_DICE' };
   }
 
@@ -86,9 +89,15 @@ export function chooseAiAction(s: GameState, me: PlayerId, rand: () => number = 
     }
     case 'DEBT': {
       if (canApply(s, { type: 'PAY_DEBT' })) return { type: 'PAY_DEBT' };
+      // 담보로 먼저 (무역대금이 가장 적은 곳부터), 그래도 모자라면 국제은행 관리 / 파산
+      const m = ownedColonies(s, pd.debtor).filter((c) => !s.colonies[c].mortgage).sort((a, b) => tollOf(s, a) - tollOf(s, b))[0];
+      if (m) return { type: 'MORTGAGE', colonyId: m };
+      if (s.settings.noBankruptcy) return { type: 'RECEIVERSHIP' };
       const c = cheapestColony(s, pd.debtor);
       return c ? { type: 'SELL_FOR_DEBT', colonyId: c } : { type: 'DECLARE_BANKRUPTCY' };
     }
+    case 'MOVE_CHOICE':
+      return { type: 'MOVE_CHOOSE', steps: bestMove(s, me, pd.options) };
     case 'NOTICE':
     case 'KEY_DRAWN':
       return { type: 'ACK' };
@@ -105,6 +114,28 @@ export function aiDelayMs(s: GameState): number {
 }
 
 const tollOf = (s: GameState, id: string) => COLONIES[id].stages[s.colonies[id].stage].toll;
+
+/** 주사위 고르기: 도착 칸이 가장 좋은 이동 칸 수 */
+function bestMove(s: GameState, me: PlayerId, options: number[]): number {
+  const p = getPlayer(s, me);
+  const value = (steps: number) => {
+    const pos = (p.position + steps) % BOARD.length;
+    const t = BOARD[pos];
+    let v = p.position + steps >= BOARD.length ? 15 : 0; // 출발 통과: 수입·개발
+    if (t.kind === 'colony') {
+      const id = t.colonyId as string;
+      const c = s.colonies[id];
+      if (!c.owner) v += !p.receivership && p.money - COLONIES[id].price >= RESERVE ? 30 : 0;
+      else if (c.owner === me) v += c.mortgage ? 0 : 20;
+      else v -= c.mortgage ? 0 : colonyToll(s, id);
+    } else if (t.kind === 'ethiopia') v -= SPECIAL_TILES.ethiopia.fee;
+    else if (t.kind === 'china') v -= SPECIAL_TILES.china.fee - 10;
+    else if (t.kind === 'liberia') v -= 40;
+    else if (t.kind === 'fashoda') v += s.fashoda.owner && s.fashoda.owner !== me ? 10 - SPECIAL_TILES.fashoda.toll : 10;
+    return v;
+  };
+  return [...options].sort((a, b) => value(b) - value(a) || b - a)[0];
+}
 const enemyColonies = (s: GameState, me: PlayerId) =>
   Object.keys(s.colonies).filter((c) => s.colonies[c].owner && s.colonies[c].owner !== me);
 const cheapestColony = (s: GameState, me: PlayerId) =>

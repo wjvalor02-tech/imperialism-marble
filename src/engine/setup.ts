@@ -15,6 +15,9 @@ export const DEFAULT_SETTINGS: Settings = {
   colonyIncome: RULES.colonyIncome,
   randomOrder: false, // 설정 화면에서 켬(기본 켬). 엔진 기본은 꺼서 테스트·시뮬레이션의 나라 순서를 고정
   doubleRollAgain: RULES.doubleRollAgain,
+  diceChoice: RULES.diceChoice,
+  noBankruptcy: RULES.noBankruptcy,
+  catchUpBonus: RULES.catchUpBonus,
 };
 
 export function emptyColony(): ColonyState {

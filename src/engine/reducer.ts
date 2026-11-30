@@ -1,9 +1,9 @@
-import { BOARD, COLONIES, SPECIAL_TILES } from '../data/gameData';
+import { BOARD, COLONIES, RULES, SPECIAL_TILES } from '../data/gameData';
 import { QUIZZES } from '../data/quiz';
 import { addLog, declareBankrupt, transfer } from './money';
 import { randInt, shuffle } from './rng';
 import {
-  computeRanking, currentPlayer, getPlayer, investmentFor, isAllied, josa, keyById,
+  assetRow, colonyToll, computeRanking, currentPlayer, getPlayer, investmentFor, isAllied, josa, keyById,
   nationName, tileName, won,
 } from './selectors';
 import { emptyColony } from './setup';
@@ -50,7 +50,7 @@ function apply(s: GameState, a: Action): boolean {
         s.bonusRoll = false;
         if (!double) {
           p.skipTurns -= 1;
-          s.move = { seq: s.move.seq + 1, player: p.id, from: p.position, path: [], kind: 'dice', passes: 0 };
+          s.rollSeq = (s.rollSeq ?? 0) + 1;
           addLog(s, { kind: 'event', player: p.id, text: `⛓ ${nationName(p.id)} 주사위 ${dice.join('+')} — 더블이 아니라 라이베리아에 머묾 (남은 ${p.skipTurns}턴)` });
           notice(s, {
             tone: 'info', icon: '⛓', title: '라이베리아 탈출 실패',
@@ -63,10 +63,48 @@ function apply(s: GameState, a: Action): boolean {
         addLog(s, { kind: 'event', player: p.id, text: `🎉 ${nationName(p.id)} 더블(${dice.join('+')})! 라이베리아 탈출 → ${steps}칸` });
       } else {
         s.bonusRoll = double && s.settings.doubleRollAgain;
+        if (s.settings.diceChoice && dice.length >= 2) {
+          // 주사위 고르기: 합계 또는 한 개만큼 — 먼저 굴림만 보여 주고 이동할 칸을 고르게 한다
+          s.rollSeq = (s.rollSeq ?? 0) + 1;
+          const options = [...new Set([steps, ...dice])].sort((x, y) => y - x);
+          addLog(s, { kind: 'event', player: p.id, text: `🎲 ${nationName(p.id)} 주사위 ${dice.join('+')}${s.bonusRoll ? ' (더블! 한 번 더)' : ''}` });
+          s.pending = { type: 'MOVE_CHOICE', options };
+          return true;
+        }
         addLog(s, { kind: 'event', player: p.id, text: `🎲 ${nationName(p.id)} 주사위 ${dice.join('+')} → ${steps}칸${s.bonusRoll ? ' (더블! 한 번 더)' : ''}` });
       }
       const charges = moveSteps(s, p, steps, 'dice');
       processCharges(s, p.id, charges, 'START_DEV');
+      return true;
+    }
+    case 'MOVE_CHOOSE': {
+      if (pd?.type !== 'MOVE_CHOICE' || !pd.options.includes(a.steps)) return false;
+      s.pending = null;
+      addLog(s, { kind: 'event', player: p.id, text: `🧭 ${nationName(p.id)}, ${a.steps}칸 이동을 선택` });
+      const charges = moveSteps(s, p, a.steps, 'walk');
+      processCharges(s, p.id, charges, 'START_DEV');
+      return true;
+    }
+    case 'MORTGAGE': {
+      // 자기 차례 주사위 전, 또는 빚을 갚아야 할 때 (빚진 나라의 식민지)
+      const c = s.colonies[a.colonyId];
+      const who = pd?.type === 'DEBT' ? pd.debtor : !pd ? p.id : null;
+      if (!c || !who || c.owner !== who || c.mortgage) return false;
+      const amount = Math.floor(c.invested * RULES.mortgageRatio);
+      if (amount <= 0) return false;
+      transfer(s, 'BANK', who, amount, `${COLONIES[a.colonyId].name} 담보 대출`);
+      c.mortgage = amount;
+      addLog(s, { kind: 'event', player: who, text: `🏦 ${nationName(who)}, ${COLONIES[a.colonyId].name}을(를) 담보로 ${won(amount)} 대출 (담보 중 무역대금·수입 없음)` });
+      return true;
+    }
+    case 'REDEEM': {
+      const c = s.colonies[a.colonyId];
+      if (pd || !c || c.owner !== p.id || !c.mortgage) return false;
+      const cost = redeemCost(c.mortgage);
+      if (p.money < cost) return false;
+      transfer(s, p.id, 'BANK', cost, `${COLONIES[a.colonyId].name} 담보 되찾기`);
+      c.mortgage = 0;
+      addLog(s, { kind: 'event', player: p.id, text: `🔓 ${nationName(p.id)}, ${COLONIES[a.colonyId].name} 담보를 되찾음` });
       return true;
     }
     case 'LIBERIA_WAIT': {
@@ -257,7 +295,7 @@ function apply(s: GameState, a: Action): boolean {
           // 베를린 회의: 주인 없는 아프리카 식민지 1곳을 가격대로 바로 확보
           const cid = a.targetColonyId;
           const c = cid ? s.colonies[cid] : undefined;
-          if (!cid || !c || c.owner || COLONIES[cid].region !== 'africa' || p.money < COLONIES[cid].price) return false;
+          if (!cid || !c || c.owner || p.receivership || COLONIES[cid].region !== 'africa' || p.money < COLONIES[cid].price) return false;
           const col = COLONIES[cid];
           discardCard(s, p, a.cardId);
           transfer(s, p.id, 'BANK', col.price, `${col.name} 확보 (베를린 회의)`);
@@ -325,7 +363,7 @@ function apply(s: GameState, a: Action): boolean {
 
     // ── 부채·파산 ──────────────────────────────
     case 'SELL_FOR_DEBT': {
-      if (pd?.type !== 'DEBT' || s.colonies[a.colonyId]?.owner !== pd.debtor) return false;
+      if (pd?.type !== 'DEBT' || s.colonies[a.colonyId]?.owner !== pd.debtor || s.colonies[a.colonyId].mortgage) return false;
       sellColony(s, pd.debtor, a.colonyId);
       return true;
     }
@@ -337,8 +375,30 @@ function apply(s: GameState, a: Action): boolean {
       cont(s, pd.then);
       return true;
     }
+    case 'RECEIVERSHIP': {
+      // 파산 대신 국제은행 관리: 모자란 돈을 빌려 다 내고 계속 참여 (빚은 출발할 때마다 갚음)
+      if (pd?.type !== 'DEBT' || !s.settings.noBankruptcy) return false;
+      const d = getPlayer(s, pd.debtor);
+      const total = sum(pd.charges);
+      if (d.money >= total) return false;
+      const short = total - d.money;
+      transfer(s, 'BANK', d.id, short, '국제은행 관리 대출');
+      d.loan += short;
+      d.receivership = true;
+      applyCharges(s, d.id, pd.charges);
+      addLog(s, { kind: 'event', player: d.id, text: `🏦 ${nationName(d.id)}, 국제은행 관리 — ${won(short)}을 빌려 냄 (빚 ${won(d.loan)})` });
+      notice(s, {
+        tone: 'bad', icon: '🏦', title: `${nationName(d.id)} — 국제은행 관리`,
+        lines: [`모자란 ${won(short)}을 국제은행에서 빌려 냈습니다. 남은 빚은 ${won(d.loan)}입니다.`,
+          `출발을 지날 때마다 ${won(s.settings.loanRepayment)}씩 갚고, 빚을 다 갚을 때까지 새 식민지를 확보할 수 없습니다.`,
+          `게임이 끝날 때 남은 빚 ${won(RULES.debtScorePer)}마다 식민지 점수가 1점 깎입니다.`],
+        note: '열강의 돈을 빌린 나라들이 실제로 재정을 간섭받았다 (예: 이집트, 1876).',
+        then: pd.then,
+      });
+      return true;
+    }
     case 'DECLARE_BANKRUPTCY': {
-      if (pd?.type !== 'DEBT') return false;
+      if (pd?.type !== 'DEBT' || s.settings.noBankruptcy) return false;
       if (getPlayer(s, pd.debtor).money >= sum(pd.charges)) return false;
       declareBankrupt(s, pd.debtor, pd.charges[0].to);
       endTurn(s);
@@ -415,7 +475,7 @@ function cont(s: GameState, then: Continuation) {
 export function developableColonies(s: GameState, p: PlayerState): string[] {
   return Object.keys(s.colonies).filter((id) => {
     const c = s.colonies[id];
-    return c.owner === p.id && c.stage < COLONIES[id].stages.length - 1 && c.lastDevelopedLap !== p.lap;
+    return c.owner === p.id && !c.mortgage && c.stage < COLONIES[id].stages.length - 1 && c.lastDevelopedLap !== p.lap;
   });
 }
 
@@ -444,7 +504,13 @@ function applyCharges(s: GameState, pid: PlayerId, charges: Charge[]) {
   const p = getPlayer(s, pid);
   for (const c of charges) {
     transfer(s, pid, c.to, c.amount, c.reason);
-    if (c.loanRepay) p.loan = Math.max(0, p.loan - c.amount);
+    if (c.loanRepay) {
+      p.loan = Math.max(0, p.loan - c.amount);
+      if (p.loan === 0 && p.receivership) {
+        p.receivership = false;
+        addLog(s, { kind: 'event', player: p.id, text: `🎉 ${nationName(p.id)}, 빚을 모두 갚아 국제은행 관리에서 벗어남` });
+      }
+    }
     if (c.colonyId) {
       p.tollPaid += c.amount;
       if (c.to !== 'BANK' && c.to !== 'CHINA_POOL') getPlayer(s, c.to).tollReceived += c.amount;
@@ -454,7 +520,7 @@ function applyCharges(s: GameState, pid: PlayerId, charges: Charge[]) {
 }
 
 /** 말 이동. 출발을 지날 때마다 바퀴 수 +1, 통행료·대출 상환 청구서를 돌려준다 */
-function moveSteps(s: GameState, p: PlayerState, steps: number, kind: 'dice' | 'jump'): Charge[] {
+function moveSteps(s: GameState, p: PlayerState, steps: number, kind: 'dice' | 'jump' | 'walk'): Charge[] {
   const from = p.position;
   const path: number[] = [];
   let passes = 0;
@@ -468,12 +534,15 @@ function moveSteps(s: GameState, p: PlayerState, steps: number, kind: 'dice' | '
 
   const charges: Charge[] = [];
   let loanLeft = p.loan;
-  const owned = Object.values(s.colonies).filter((c) => c.owner === p.id).length;
+  const owned = Object.values(s.colonies).filter((c) => c.owner === p.id && !c.mortgage).length; // 담보 중인 곳은 수입 없음
+  const trailing = isTrailing(s, p.id);
   for (let i = 0; i < passes; i++) {
     p.lap += 1;
     addLog(s, { kind: 'event', player: p.id, text: `🏁 ${nationName(p.id)} 출발 통과 (${p.lap}바퀴 완료)` });
     // 식민지 수입: 식민지에서 거둔 이익이 본국으로 들어온다
     transfer(s, 'BANK', p.id, owned * (s.settings.colonyIncome ?? 0), `식민지 수입 ${owned}곳`);
+    // 후발 제국 지원: 점수 꼴찌 나라는 조금 더 받는다 (모두 같은 점수면 없음)
+    if (trailing) transfer(s, 'BANK', p.id, s.settings.catchUpBonus ?? 0, '후발 제국 지원');
     charges.push({ to: 'BANK', amount: s.settings.passStartToll, reason: '출발 통행료' });
     if (loanLeft > 0) {
       const r = Math.min(s.settings.loanRepayment, loanLeft);
@@ -495,8 +564,19 @@ function resolveTile(s: GameState) {
       const id = tile.colonyId as string;
       const c = s.colonies[id];
       const col = COLONIES[id];
-      if (!c.owner) { s.pending = { type: 'BUY', colonyId: id }; return; }
+      if (!c.owner) {
+        if (p.receivership) {
+          notice(s, { tone: 'info', icon: '🏦', title: `${col.name} — 주인 없는 땅`, lines: ['국제은행 관리 중이라 빚을 다 갚을 때까지 새 식민지를 확보할 수 없습니다.'], then: 'END_TURN' });
+          return;
+        }
+        s.pending = { type: 'BUY', colonyId: id };
+        return;
+      }
       if (c.owner === p.id) {
+        if (c.mortgage) {
+          notice(s, { tone: 'info', icon: '🏦', title: `${col.name} (내 식민지 · 담보 중)`, lines: ['담보로 잡힌 식민지는 개발할 수 없습니다. 주사위를 굴리기 전에 담보를 되찾을 수 있습니다.'], then: 'END_TURN' });
+          return;
+        }
         if (c.stage >= col.stages.length - 1) {
           notice(s, { tone: 'info', icon: '🏛', title: `${col.name} (내 식민지)`, lines: ['이미 최고 단계까지 식민화가 진행되었습니다.'], then: 'END_TURN' });
         } else if (c.lastDevelopedLap === p.lap) {
@@ -504,7 +584,11 @@ function resolveTile(s: GameState) {
         } else s.pending = { type: 'DEVELOP', colonyId: id };
         return;
       }
-      makeToll(s, p, id, c.owner, col.stages[c.stage].toll);
+      if (c.mortgage) {
+        notice(s, { tone: 'info', icon: '🏦', title: `${col.name} (${nationName(c.owner)} 식민지 · 담보 중)`, lines: ['담보로 잡힌 식민지라 무역대금을 내지 않습니다.'], then: 'END_TURN' });
+        return;
+      }
+      makeToll(s, p, id, c.owner, colonyToll(s, id)); // 지역 독점이면 1.5배
       return;
     }
     case 'ethiopia': {
@@ -538,12 +622,23 @@ function resolveTile(s: GameState) {
     }
     case 'fashoda': {
       const f = s.fashoda;
-      if (!f.owner && !f.occupied && p.id === 'UK') s.pending = { type: 'FASHODA_OFFER' };
+      if (!f.owner && !f.occupied && p.id === 'UK' && !p.receivership) s.pending = { type: 'FASHODA_OFFER' };
       else if (f.owner && f.owner !== p.id) makeToll(s, p, 'fashoda', f.owner, SPECIAL_TILES.fashoda.toll, 'DRAW_KEY'); // 대금을 내고 황금열쇠
       else drawKey(s);
       return;
     }
   }
+}
+
+/** 담보를 되찾는 데 드는 돈 */
+export const redeemCost = (mortgage: number) => Math.ceil(mortgage * (1 + RULES.mortgageInterest));
+
+/** 점수 꼴찌인지 (살아 있는 나라 중, 모두 같으면 아님) */
+function isTrailing(s: GameState, id: PlayerId): boolean {
+  const scores = s.players.filter((x) => !x.bankrupt).map((x) => ({ id: x.id, v: assetRow(s, x).score }));
+  const min = Math.min(...scores.map((x) => x.v));
+  const max = Math.max(...scores.map((x) => x.v));
+  return max > min && scores.find((x) => x.id === id)?.v === min;
 }
 
 function makeToll(s: GameState, p: PlayerState, colonyId: string, owner: PlayerId, base: number, then?: Continuation) {
@@ -580,6 +675,7 @@ function conquer(s: GameState, attacker: PlayerId, cid: string, declined: boolea
   const c = s.colonies[cid];
   const loser = c.owner!;
   c.owner = attacker;
+  c.mortgage = 0; // 담보는 전쟁으로 사라짐
   c.lastDevelopedLap = getPlayer(s, attacker).lap;
   if (!c.everOwned.includes(attacker)) c.everOwned.push(attacker);
   const col = COLONIES[cid];
@@ -652,8 +748,9 @@ function applyDrawn(s: GameState, id: string) {
     transfer(s, 'CHINA_POOL', p.id, pool, '문호 개방 (중국 적립금)', true);
     result = pool ? `중국 공동 식민통치기구 적립금 ${won(pool)}을 모두 받았습니다.` : '아직 쌓인 적립금이 없습니다.';
   } else if (k.effect === 'RESISTANCE') {
-    // 가장 많이 개발된 내 식민지 (같으면 무역대금이 큰 곳)
-    const cid = Object.keys(s.colonies).filter((c) => s.colonies[c].owner === p.id && s.colonies[c].stage > 0)
+    // 저항은 가장 강한 제국(점수 1위)에서: 그 나라의 가장 많이 개발된 식민지 (같으면 무역대금이 큰 곳)
+    const leader = computeRanking(s)[0].id;
+    const cid = Object.keys(s.colonies).filter((c) => s.colonies[c].owner === leader && s.colonies[c].stage > 0)
       .sort((a, b) => s.colonies[b].stage - s.colonies[a].stage || COLONIES[b].stages[s.colonies[b].stage].toll - COLONIES[a].stages[s.colonies[a].stage].toll)[0];
     if (cid) {
       const c = s.colonies[cid];
@@ -661,9 +758,9 @@ function applyDrawn(s: GameState, id: string) {
       const lost = col.stages[c.stage];
       c.invested -= lost.cost;
       c.stage -= 1;
-      addLog(s, { kind: 'key', player: p.id, text: `✊ ${col.name}에서 저항 운동 — '${lost.name}' 후퇴`, secret: true });
-      result = `${col.name}에서 저항이 일어나 '${lost.name}'이(가) 무너졌습니다. 무역대금 ${won(lost.toll)} → ${won(col.stages[c.stage].toll)}`;
-    } else result = '아직 개발한 식민지가 없어 피해가 없었습니다.';
+      addLog(s, { kind: 'key', player: leader, text: `✊ ${nationName(leader)}의 ${col.name}에서 저항 운동 — '${lost.name}' 후퇴` });
+      result = `1위 제국 ${nationName(leader)}의 ${col.name}에서 저항이 일어나 '${lost.name}'이(가) 무너졌습니다. 무역대금 ${won(lost.toll)} → ${won(col.stages[c.stage].toll)}`;
+    } else result = `1위 제국 ${nationName(leader)}에는 아직 개발한 식민지가 없어 피해가 없었습니다.`;
   } else result = '';
   s.discard.push(id);
   s.pending = { type: 'KEY_DRAWN', cardId: id, kept: false, ...(result ? { result } : {}) };

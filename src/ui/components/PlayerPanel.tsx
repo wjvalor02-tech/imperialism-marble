@@ -1,5 +1,6 @@
 import { NATIONS } from '../../data/gameData';
-import { allianceOf, assetRow, currentPlayer, keyById, keyTitle, nationName, ownedColonies, won } from '../../engine/selectors';
+import { REGION } from '../tileInfo';
+import { allianceOf, assetRow, currentPlayer, keyById, keyTitle, monopolyRegions, nationName, ownedColonies, won } from '../../engine/selectors';
 import type { GameState } from '../../engine/types';
 import { useCardVisibility } from '../useCardVisibility';
 import Flag from './Flag';
@@ -42,6 +43,8 @@ export default function PlayerPanel({ game, canAct, onUseCard }: Props) {
                 <div className="pbadges">
                   {p.skipTurns > 0 && <span className="badge warn">⛓ 라이베리아 {p.skipTurns}턴</span>}
                   {al && <span className="badge ally">🤝 {nationName(al.a === p.id ? al.b : al.a)}과 동맹</span>}
+                  {p.receivership && <span className="badge warn">🏦 국제은행 관리</span>}
+                  {monopolyRegions(game, p.id).map((r) => <span key={r} className="badge ally">🗺 {REGION[r as keyof typeof REGION].name} 독점</span>)}
                 </div>
                 {p.heldCards.length > 0 && !canSee(p.id) && (
                   <div className="pkeys"><span className="keychip hidden-keys" title="카드 내용은 그 나라만 볼 수 있습니다">🔑 황금열쇠 {p.heldCards.length}장</span></div>

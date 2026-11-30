@@ -786,3 +786,39 @@ body { word-break: keep-all; overflow-wrap: anywhere; }
 button.toast { border: 0; cursor: pointer; font: inherit; font-size: 20px; font-weight: 700; max-width: min(92vw, 760px); }
 button.toast span { margin-left: 10px; opacity: .8; }
 @media (max-width: 700px) { .keycard-front { padding: 24% 7% 14%; font-size: 13px; } }
+
+/* 주사위: 구르는 동안만 크게 기울어 3D로 보이고, 멈추면 나온 눈이 정면에 오도록 거의 똑바로 선다 */
+.die3d-tilt { transform: rotateX(-7deg) rotateY(-9deg); transition: transform .45s ease-out; }
+.die3d-wrap.bouncing .die3d-tilt { transform: rotateX(-24deg) rotateY(-30deg); transition: none; }
+.dice-sum { margin: 0; font-size: 1.6cqw; font-weight: 700; color: var(--ink-2); }
+.dice-sum b { font-size: 2.3cqw; color: var(--ink); }
+.dice-sum .dbl { color: #c8372d; margin-left: .6cqw; }
+@media (max-width: 700px), (orientation: landscape) and (max-height: 560px) {
+  .dice-sum { font-size: 2.6cqw; } .dice-sum b { font-size: 3.6cqw; }
+}
+/* 다른 나라가 결정하는 동안: 게임판을 가리지 않는 작은 안내 */
+.peek { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 50; display: flex; align-items: center; gap: 12px;
+  max-width: min(94vw, 720px); padding: 12px 20px; border-radius: 14px; background: #fffaf0; border: 2px solid var(--ink);
+  box-shadow: 0 8px 24px rgba(0,0,0,.25); font-size: 19px; }
+.peek p { margin: 0; }
+.peek small { display: block; color: var(--ink-2); font-size: 15px; }
+@media (max-width: 700px) { .peek { font-size: 15px; padding: 10px 14px; bottom: 10px; } .peek small { font-size: 13px; } }
+/* 출발 통과 개발 창: 단계 진행 표시 */
+.dev-steps { display: flex; gap: 3px; margin-top: 4px; }
+.dev-steps i { width: 16px; height: 8px; border-radius: 2px; background: #e4dccb; border: 1px solid #b9ad92; }
+.dev-steps i.on { background: var(--good); border-color: var(--good); }
+.dev-steps i.next { background: #f2c94c; border-color: #b8901a; }
+.dev-stage { font-size: 14px; color: var(--ink-2); }
+/* 매각 확인 */
+.sell-confirm { padding: 14px 16px; border-radius: 12px; background: #fff3e6; border: 2px solid #c8372d; margin: 10px 0; }
+
+/* 주사위 고르기 */
+.move-choice { display: grid; gap: 10px; margin-top: 12px; }
+.btn.move-opt { display: grid; grid-template-columns: 120px 1fr; gap: 14px; align-items: center; text-align: left; padding: 12px 16px; }
+.mo-steps { display: grid; } .mo-steps b { font-size: 28px; } .mo-steps small { color: var(--ink-2); font-size: 14px; }
+.mo-dest { display: grid; gap: 2px; } .mo-dest b { font-size: 21px; } .mo-dest small { font-size: 15px; color: var(--ink-2); display: flex; align-items: center; gap: 4px; }
+.mo-dest .mo-start { color: var(--good); font-weight: 700; }
+@media (max-width: 700px) { .btn.move-opt { grid-template-columns: 78px 1fr; } .mo-steps b { font-size: 22px; } .mo-dest b { font-size: 17px; } }
+/* 담보 표시 */
+.tile-mortgage { position: absolute; right: 2px; top: 2.3cqw; background: #6b4f1d; color: #fff; font-size: 1.2cqw; font-weight: 800; padding: 0 .4cqw; border-radius: 4px; z-index: 2; }
+@media (max-width: 700px) { .tile-mortgage { font-size: 2cqw; } }
