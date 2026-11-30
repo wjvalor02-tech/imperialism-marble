@@ -103,14 +103,14 @@ function apply(s: GameState, a: Action): boolean {
       const amount = Math.floor(c.invested * RULES.mortgageRatio);
       if (amount <= 0) return false;
       transfer(s, 'BANK', who, amount, `${COLONIES[a.colonyId].name} 담보 대출`);
-      c.mortgage = amount;
-      addLog(s, { kind: 'event', player: who, text: `🏦 ${nationName(who)}, ${COLONIES[a.colonyId].name}을(를) 담보로 ${won(amount)} 대출 (담보 중 무역대금·수입 없음)` });
+      c.mortgage = Math.ceil(amount * (1 + RULES.mortgageInterest)); // 갚을 돈 (이자 포함)
+      addLog(s, { kind: 'event', player: who, text: `🏦 ${nationName(who)}, ${COLONIES[a.colonyId].name}을(를) 담보로 ${won(amount)} 대출 (갚을 돈 ${won(c.mortgage)} — 이 식민지의 무역대금·수입으로 갚아 나감)` });
       return true;
     }
     case 'REDEEM': {
       const c = s.colonies[a.colonyId];
       if (pd || !c || c.owner !== p.id || !c.mortgage) return false;
-      const cost = redeemCost(c.mortgage);
+      const cost = c.mortgage;
       if (p.money < cost) return false;
       transfer(s, p.id, 'BANK', cost, `${COLONIES[a.colonyId].name} 담보 되찾기`);
       c.mortgage = 0;
@@ -514,7 +514,15 @@ function processCharges(s: GameState, pid: PlayerId, charges: Charge[], then: Co
 function applyCharges(s: GameState, pid: PlayerId, charges: Charge[]) {
   const p = getPlayer(s, pid);
   for (const c of charges) {
-    transfer(s, pid, c.to, c.amount, c.reason);
+    const col = c.colonyId ? s.colonies[c.colonyId] : undefined;
+    if (col?.mortgage && c.to === col.owner) {
+      // 담보 중인 식민지의 무역대금은 담보 갚기에 먼저 쓰인다
+      const repay = Math.min(c.amount, col.mortgage);
+      transfer(s, pid, 'BANK', repay, `${COLONIES[c.colonyId!].name} 담보 갚기 (무역대금)`);
+      if (c.amount > repay) transfer(s, pid, c.to, c.amount - repay, c.reason);
+      col.mortgage -= repay;
+      if (!col.mortgage) addLog(s, { kind: 'event', player: col.owner!, text: `🔓 ${COLONIES[c.colonyId!].name} 담보를 다 갚아 되찾음` });
+    } else transfer(s, pid, c.to, c.amount, c.reason);
     if (c.loanRepay) {
       p.loan = Math.max(0, p.loan - c.amount);
       if (p.loan === 0 && p.receivership) {
@@ -550,17 +558,27 @@ function moveSteps(s: GameState, p: PlayerState, steps: number, kind: 'dice' | '
 
   const charges: Charge[] = [];
   let loanLeft = p.loan;
-  const owned = Object.values(s.colonies).filter((c) => c.owner === p.id && !c.mortgage).length; // 담보 중인 곳은 수입 없음
-  const trailing = isTrailing(s, p.id);
-  const report = { colonies: owned, income: 0, toll: 0, repay: 0, bonus: 0 };
+  const owned = Object.values(s.colonies).filter((c) => c.owner === p.id && !c.mortgage).length;
+  const mortgaged = Object.keys(s.colonies).filter((id) => s.colonies[id].owner === p.id && s.colonies[id].mortgage);
+  const support = catchUpSupport(s, p.id);
+  const report = { colonies: owned, income: 0, toll: 0, repay: 0, bonus: 0, mortgagePaid: 0 };
   for (let i = 0; i < passes; i++) {
     p.lap += 1;
     addLog(s, { kind: 'event', player: p.id, text: `🏁 ${nationName(p.id)} 출발 통과 (${p.lap}바퀴 완료)` });
     // 식민지 수입: 식민지에서 거둔 이익이 본국으로 들어온다
     transfer(s, 'BANK', p.id, owned * (s.settings.colonyIncome ?? 0), `식민지 수입 ${owned}곳`);
     report.income += owned * (s.settings.colonyIncome ?? 0);
+    // 담보 중인 식민지의 수입은 담보 갚기에 쓰인다
+    for (const id of mortgaged) {
+      const c = s.colonies[id];
+      if (!c.mortgage) continue;
+      const pay = Math.min(s.settings.colonyIncome ?? 0, c.mortgage);
+      c.mortgage -= pay;
+      report.mortgagePaid += pay;
+      if (!c.mortgage) addLog(s, { kind: 'event', player: p.id, text: `🔓 ${COLONIES[id].name} 담보를 다 갚아 되찾음` });
+    }
     // 후발 제국 지원: 점수 꼴찌 나라는 조금 더 받는다 (모두 같은 점수면 없음)
-    if (trailing) { transfer(s, 'BANK', p.id, s.settings.catchUpBonus ?? 0, '후발 제국 지원'); report.bonus += s.settings.catchUpBonus ?? 0; }
+    if (support > 0) { transfer(s, 'BANK', p.id, support, '후발 제국 지원'); report.bonus += support; }
     charges.push({ to: 'BANK', amount: s.settings.passStartToll, reason: '출발 통행료' });
     report.toll += s.settings.passStartToll;
     if (loanLeft > 0) {
@@ -603,10 +621,6 @@ function resolveTile(s: GameState) {
         } else if (c.lastDevelopedLap === p.lap) {
           notice(s, { tone: 'info', icon: '⏳', title: `${col.name} (내 식민지)`, lines: ['이번 바퀴에는 이미 식민화를 진행했습니다. (1바퀴에 1단계씩)'], then: 'END_TURN' });
         } else s.pending = { type: 'DEVELOP', colonyId: id };
-        return;
-      }
-      if (c.mortgage) {
-        notice(s, { tone: 'info', icon: '🏦', title: `${col.name} (${nationName(c.owner)} 식민지 · 담보 중)`, lines: ['담보로 잡힌 식민지라 무역대금을 내지 않습니다.'], then: 'END_TURN' });
         return;
       }
       makeToll(s, p, id, c.owner, colonyToll(s, id)); // 지역 독점이면 1.5배
@@ -659,7 +673,7 @@ function afterMove(s: GameState): Continuation {
 /** 한 바퀴 결산: 지난 바퀴에 거둔·낸 무역대금과 출발 통과 수입·지출, 자금 변화 */
 function lapSummary(s: GameState) {
   const p = currentPlayer(s);
-  const r = p.lapReport ?? { colonies: 0, income: 0, toll: 0, repay: 0, bonus: 0 };
+  const r = p.lapReport ?? { colonies: 0, income: 0, toll: 0, repay: 0, bonus: 0, mortgagePaid: 0 };
   const start = p.lapStart ?? s.settings.startingMoney;
   const diff = p.money - start;
   const sign = (n: number) => (n === 0 ? '변화 없음' : n > 0 ? `+${won(n)}` : `−${won(-n)}`);
@@ -670,7 +684,8 @@ function lapSummary(s: GameState) {
     `🏁 출발 통행료 −${won(r.toll)}`,
   ];
   if (r.repay) lines.push(`🏦 빚 갚기 −${won(r.repay)} (남은 빚 ${won(p.loan)})`);
-  if (r.bonus) lines.push(`🤝 후발 제국 지원 +${won(r.bonus)}`);
+  if (r.mortgagePaid) lines.push(`🔓 담보 갚기 (담보 식민지 수입) ${won(r.mortgagePaid)}`);
+  if (r.bonus) lines.push(`🤝 후발 제국 지원 +${won(r.bonus)} (1위와의 점수 차)`);
   lines.push(`📊 자금: 바퀴 시작 ${won(start)} → 지금 ${won(p.money)} (${sign(diff)})`);
   addLog(s, { kind: 'event', player: p.id, text: `📒 ${nationName(p.id)} ${p.lap}바퀴 결산: 무역대금 +${won(p.lapTollIn ?? 0)} / −${won(p.lapTollOut ?? 0)}, 자금 ${won(start)} → ${won(p.money)}` });
   // 다음 바퀴 집계를 새로 시작
@@ -679,20 +694,20 @@ function lapSummary(s: GameState) {
   p.lapTollOut = 0;
   notice(s, {
     tone: 'reflect', icon: '📒', title: `${nationName(p.id)} — ${p.lap}바퀴 결산`, lines,
-    note: '식민지에서 거둔 돈은 그 땅 사람들의 노동과 자원에서 나왔다. 그 사람들의 몫은 얼마였을까?',
+    // 성찰 문구는 나라마다 첫 결산에서만
+    note: p.lap === 1 ? '식민지에서 거둔 돈은 그 땅 사람들의 노동과 자원에서 나왔다. 그 사람들의 몫은 얼마였을까?' : undefined,
     then: 'START_DEV', kind: 'lap',
   });
 }
 
 /** 담보를 되찾는 데 드는 돈 */
-export const redeemCost = (mortgage: number) => Math.ceil(mortgage * (1 + RULES.mortgageInterest));
+export const redeemCost = (mortgage: number) => mortgage; // mortgage에 이미 이자가 포함됨
 
-/** 점수 꼴찌인지 (살아 있는 나라 중, 모두 같으면 아님) */
-function isTrailing(s: GameState, id: PlayerId): boolean {
-  const scores = s.players.filter((x) => !x.bankrupt).map((x) => ({ id: x.id, v: assetRow(s, x).score }));
-  const min = Math.min(...scores.map((x) => x.v));
-  const max = Math.max(...scores.map((x) => x.v));
-  return max > min && scores.find((x) => x.id === id)?.v === min;
+/** 후발 제국 지원: 1위와의 점수 차 1점마다 catchUpPerPoint만원 (최대 settings.catchUpBonus). 1위는 0 */
+export function catchUpSupport(s: GameState, id: PlayerId): number {
+  const max = Math.max(...s.players.filter((x) => !x.bankrupt).map((x) => assetRow(s, x).score));
+  const gap = max - assetRow(s, getPlayer(s, id)).score;
+  return gap > 0 ? Math.min(s.settings.catchUpBonus ?? 0, gap * RULES.catchUpPerPoint) : 0;
 }
 
 function makeToll(s: GameState, p: PlayerState, colonyId: string, owner: PlayerId, base: number, then?: Continuation) {

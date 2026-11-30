@@ -2,8 +2,11 @@ import { NATIONS } from '../../data/gameData';
 import { REGION } from '../tileInfo';
 import { allianceOf, assetRow, currentPlayer, keyById, keyTitle, monopolyRegions, nationName, ownedColonies, won } from '../../engine/selectors';
 import type { GameState } from '../../engine/types';
+import { useState } from 'react';
 import { useCardVisibility } from '../useCardVisibility';
 import Flag from './Flag';
+import KeyCard from './KeyCard';
+import Modal from './Modal';
 
 const ACTIVE_USE = new Set(['WAR', 'SABOTAGE', 'ALLIANCE', 'BERLIN']);
 
@@ -14,6 +17,7 @@ interface Props {
 }
 
 export default function PlayerPanel({ game, canAct, onUseCard }: Props) {
+  const [viewing, setViewing] = useState<{ owner: string; cardId: string } | null>(null);
   const cur = currentPlayer(game);
   const canSee = useCardVisibility(game);
   return (
@@ -56,8 +60,8 @@ export default function PlayerPanel({ game, canAct, onUseCard }: Props) {
                       const k = keyById(id);
                       const usable = isCur && canAct && ACTIVE_USE.has(k.effect);
                       return (
-                        <button key={id} className={`keychip ${usable ? 'usable' : ''}`} disabled={!usable}
-                          title={k.text} onClick={() => onUseCard(id)}>
+                        <button key={id} className={`keychip ${usable ? 'usable' : ''}`}
+                          title="눌러서 카드 내용 보기" onClick={() => setViewing({ owner: p.id, cardId: id })}>
                           🔑 {keyTitle(id)}
                           {!ACTIVE_USE.has(k.effect) && <small>상황 시 자동</small>}
                         </button>
@@ -70,6 +74,22 @@ export default function PlayerPanel({ game, canAct, onUseCard }: Props) {
           </section>
         );
       })}
+      {viewing && (() => {
+        const k = keyById(viewing.cardId);
+        const owner = game.players.find((x) => x.id === viewing.owner)!;
+        const usable = owner.id === cur.id && canAct && ACTIVE_USE.has(k.effect);
+        return (
+          <Modal label="보관한 황금열쇠" tone="gold" onClose={() => setViewing(null)}>
+            <h2 className="m-title">{NATIONS[owner.id].name}의 황금열쇠 · {keyTitle(viewing.cardId)}</h2>
+            <KeyCard cardId={viewing.cardId} flip={false} front />
+            <p className="m-note">{ACTIVE_USE.has(k.effect) ? '자기 차례에 주사위를 굴리기 전에 사용할 수 있습니다.' : '필요한 상황이 오면 사용할지 묻습니다.'}</p>
+            <div className="btn-row">
+              {usable && <button className="btn primary big" onClick={() => { setViewing(null); onUseCard(viewing.cardId); }}>지금 사용하기</button>}
+              <button className="btn big" onClick={() => setViewing(null)}>닫기</button>
+            </div>
+          </Modal>
+        );
+      })()}
     </aside>
   );
 }

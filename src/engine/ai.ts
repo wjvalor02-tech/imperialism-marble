@@ -115,6 +115,29 @@ export function aiDelayMs(s: GameState): number {
 
 const tollOf = (s: GameState, id: string) => COLONIES[id].stages[s.colonies[id].stage].toll;
 
+/**
+ * 결정 제한시간이 지났을 때의 기본 선택: 돈을 쓰지 않는 쪽 (굴리기·합계 이동·넘어가기·지불·확인).
+ * 빚 처리만은 게임이 멈추지 않도록 AI처럼 담보 → 국제은행 관리.
+ */
+export function timeoutAction(s: GameState): Action {
+  const pd = s.pending;
+  const p = s.players[s.currentIdx];
+  if (!pd) return p.skipTurns > 0 && (s.settings.diceCount ?? 1) < 2 ? { type: 'LIBERIA_WAIT' } : { type: 'ROLL_DICE' };
+  switch (pd.type) {
+    case 'MOVE_CHOICE': return { type: 'MOVE_CHOOSE', steps: s.lastRoll.reduce((a, b) => a + b, 0) };
+    case 'BUY': case 'DEVELOP': return { type: 'SKIP' };
+    case 'START_DEVELOP': return { type: 'DEVELOP_MANY', colonyIds: [] };
+    case 'PAY_TOLL': return { type: 'PAY_TOLL', useExempt: false };
+    case 'FASHODA_OFFER': return { type: 'FASHODA', accept: false };
+    case 'QUIZ': return { type: 'ANSWER_QUIZ', answer: false };
+    case 'KEY_CHOICE': return { type: 'CHOOSE_KEY', cardId: pd.cardIds[0] };
+    case 'DEFENSE_PROMPT': return { type: 'RESPOND_DEFENSE', defend: false };
+    case 'ALLIANCE_PROMPT': return { type: 'RESPOND_ALLIANCE', accept: false };
+    case 'DEBT': return chooseAiAction(s, pd.debtor);
+    default: return { type: 'ACK' };
+  }
+}
+
 /** 주사위 고르기: 도착 칸이 가장 좋은 이동 칸 수 */
 function bestMove(s: GameState, me: PlayerId, options: number[]): number {
   const p = getPlayer(s, me);
@@ -127,7 +150,7 @@ function bestMove(s: GameState, me: PlayerId, options: number[]): number {
       const c = s.colonies[id];
       if (!c.owner) v += !p.receivership && p.money - COLONIES[id].price >= RESERVE ? 30 : 0;
       else if (c.owner === me) v += c.mortgage ? 0 : 20;
-      else v -= c.mortgage ? 0 : colonyToll(s, id);
+      else v -= colonyToll(s, id);
     } else if (t.kind === 'ethiopia') v -= SPECIAL_TILES.ethiopia.fee;
     else if (t.kind === 'china') v -= SPECIAL_TILES.china.fee - 10;
     else if (t.kind === 'liberia') v -= 40;

@@ -131,7 +131,7 @@ export default function DecisionModal({ game }: { game: GameState }) {
           </p>
           {pd.allied && <p className="m-note">동맹 중이라 {won(pd.baseAmount)}의 절반만 냅니다.</p>}
           {pd.then === 'DRAW_KEY' && <p className="m-note">🔑 대금을 낸 뒤 황금열쇠를 뽑습니다.</p>}
-          {!isF && pd.baseAmount > COLONIES[pd.colonyId].stages[game.colonies[pd.colonyId].stage].toll && <p className="m-note">🗺 {nationName(pd.owner)}의 지역 독점 — 같은 대륙 식민지가 {RULES.monopolyCount}곳 이상이라 무역대금 {RULES.monopolyMultiplier}배</p>}
+          {!isF && pd.baseAmount > COLONIES[pd.colonyId].stages[game.colonies[pd.colonyId].stage].toll && <p className="m-note">🗺 {nationName(pd.owner)}의 지역 독점 — 대륙 식민지의 과반을 가져 무역대금 {RULES.monopolyMultiplier}배</p>}
           <div className="btn-row">
             <button className="btn primary big" onClick={() => dispatch({ type: 'PAY_TOLL', useExempt: false })} autoFocus>지불</button>
             {canExempt && <button className="btn gold big" onClick={() => dispatch({ type: 'PAY_TOLL', useExempt: true })}>면제권 사용</button>}

@@ -1,4 +1,4 @@
-import { BOARD, COLONIES, GOLDEN_KEYS, NATIONS, SPECIAL_TILES, RULES } from '../data/gameData';
+import { BOARD, COLONIES, GOLDEN_KEYS, NATIONS, SPECIAL_TILES, RULES, earnsHistoryBonus } from '../data/gameData';
 import type { Account, GameState, PlayerId, PlayerState, RankRow } from './types';
 
 export const won = (n: number) => `${n.toLocaleString('ko-KR')}만원`;
@@ -59,9 +59,11 @@ export function tileName(index: number): string {
   return SPECIAL_TILES[t.kind].name;
 }
 
-/** 같은 대륙 식민지를 RULES.monopolyCount곳 이상 가졌는지 (지역 독점) */
+/** 지역 독점에 필요한 식민지 수: 그 대륙 식민지의 과반 (아프리카 9곳 → 5, 아시아·오세아니아 5곳 → 3) */
+export const monopolyNeed = (region: string) => Math.floor(Object.values(COLONIES).filter((c) => c.region === region).length / 2) + 1;
+/** 한 대륙 식민지의 과반을 가졌는지 (지역 독점 — 대륙마다 한 나라만 가능) */
 export function hasMonopoly(s: GameState, owner: PlayerId, region: string): boolean {
-  return Object.keys(s.colonies).filter((c) => s.colonies[c].owner === owner && COLONIES[c].region === region).length >= RULES.monopolyCount;
+  return Object.keys(s.colonies).filter((c) => s.colonies[c].owner === owner && COLONIES[c].region === region).length >= monopolyNeed(region);
 }
 export function monopolyRegions(s: GameState, owner: PlayerId): string[] {
   return ['africa', 'asia', 'oceania'].filter((r) => hasMonopoly(s, owner, r));
@@ -97,12 +99,15 @@ export function assetRow(s: GameState, p: PlayerState): RankRow {
   if (fashoda) investment += SPECIAL_TILES.fashoda.price;
   const stages = cols.reduce((sum, c) => sum + s.colonies[c].stage, 0);
   const v = RULES.victoryScore;
+  const hb = RULES.historyBonus;
+  const history = s.settings.historyBonus ? cols.filter((c) => earnsHistoryBonus(p.id, c)).length * (p.id === 'UK' || p.id === 'FRANCE' ? hb.own : hb.block) : 0;
+  const debtPenalty = Math.floor(p.loan / RULES.debtScorePer);
   return {
     id: p.id, cash: p.money, investment, loan: p.loan,
     total: p.bankrupt ? 0 : p.money + investment - p.loan,
-    colonies: cols.length, stages, fashoda,
+    colonies: cols.length, stages, fashoda, history, debtPenalty,
     // 남은 빚 100만원마다 −1점 (국제은행 관리·대출)
-    score: p.bankrupt ? 0 : cols.length * v.perColony + stages * v.perStage + (fashoda ? v.fashoda : 0) - Math.floor(p.loan / RULES.debtScorePer),
+    score: p.bankrupt ? 0 : cols.length * v.perColony + stages * v.perStage + (fashoda ? v.fashoda : 0) + history - debtPenalty,
     bankrupt: p.bankrupt,
   };
 }

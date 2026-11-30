@@ -28,9 +28,13 @@ export const RULES = {
   mortgageInterest: 0.1,       // 담보를 되찾을 때 받은 돈 + 10%
   noBankruptcy: true,          // 파산 대신 '국제은행 관리(채무국)'로 계속 참여
   debtScorePer: 100,           // 끝날 때 남은 빚 100만원마다 식민지 점수 −1
-  catchUpBonus: 20,            // 출발을 지날 때 점수 꼴찌 나라가 더 받는 '후발 제국 지원'
-  monopolyCount: 3,            // 같은 대륙 식민지를 3곳 이상 가지면
-  monopolyMultiplier: 1.5,     // 그 대륙 내 식민지 무역대금 1.5배 (지역 독점)
+  catchUpBonus: 50,            // 조정 11: 후발 제국 지원 — 출발을 지날 때 1위와 점수 차 1점마다 catchUpPerPoint (최대 50만원)
+  catchUpPerPoint: 10,
+  monopolyMultiplier: 1.5,     // 지역 독점: 한 대륙 식민지의 과반(아프리카 5·아시아 3·오세아니아 3곳)을 가지면 그 대륙 무역대금 1.5배 (조정 11: 3곳 → 과반)
+  // 조정 11: 역사 보너스 — 영국·프랑스는 실제 자기 식민지 1곳당 own점, 독일·미국은 영국·프랑스의 실제 식민지를 차지한 1곳당 block점
+  // (저지할 수 있는 곳이 11곳으로 영국 6·프랑스 5곳보다 많아 own을 더 크게 둠 — 시뮬레이션 참고)
+  historyBonus: { own: 2, block: 1 },
+  decisionTimeSec: 60,         // 조정 11: 결정마다 제한시간(초). 지나면 기본 선택으로 자동 진행 (0 = 끔)
   // 승리 조건(확정): ① 한 나라만 남으면 즉시 승리
   //                  ② 수업 타이머가 끝나면 식민지 점수 1위 승리 (선생님 결정, docs/rule-decisions.md)
   // 식민지 점수 = 식민지 1곳당 1점 + 진행한 식민화 단계마다 1점 + 파쇼다 점령 3점
@@ -226,3 +230,17 @@ export const GOLDEN_KEYS: GoldenKey[] = [
   { id: 'gk14', effect: 'BERLIN',                 holdable: true,  text: '베를린 회의(1884~85): 유럽 열강이 아프리카 분할의 규칙을 정했다. 주인 없는 아프리카 식민지 1곳을 골라 확보 가격을 내고 바로 확보할 수 있다.',
     reflect: '아프리카의 운명을 정한 이 회의에 아프리카 사람은 한 명도 초대받지 못했다.' },
 ];
+
+// ── 역사 보너스용: 식민지의 실제 지배국(게임 속 4개국일 때만) ──
+const RULER_NAME: Record<string, PlayerNation> = { 영국: 'UK', 프랑스: 'FRANCE', 독일: 'GERMANY', 미국: 'USA' };
+/** 실제 역사에서 이 식민지를 (마지막으로) 지배한 나라가 게임 속 4개국 중 하나면 그 나라, 아니면 null */
+export function historicalNation(colonyId: string): PlayerNation | null {
+  const last = COLONIES[colonyId].historicalRuler.split('→').pop()!.replace(/\(.*\)/, '').trim();
+  return RULER_NAME[last] ?? null;
+}
+/** 이 나라가 이 식민지를 가지면 역사 보너스를 받는지 (영·프: 실제 자기 식민지, 독·미: 영·프의 실제 식민지를 '저지') */
+export function earnsHistoryBonus(nation: PlayerNation, colonyId: string): boolean {
+  const h = historicalNation(colonyId);
+  if (nation === 'UK' || nation === 'FRANCE') return h === nation;
+  return h === 'UK' || h === 'FRANCE';
+}

@@ -21,7 +21,7 @@ export default function DebtView({ game, d }: { game: GameState; d: Extract<Pend
       <p className="m-line">내야 할 돈 <b>{won(total)}</b> · 가진 돈 <b className={enough ? '' : 'neg'}>{won(p.money)}</b></p>
       {cols.length > 0 && !enough && (
         <>
-          <p className="m-note">식민지를 <b>담보로 잡혀</b>(투자액의 {Math.round(RULES.mortgageRatio * 100)}%, 나중에 되찾을 수 있음) 또는 <b>팔아서</b>(투자액의 {Math.round(game.settings.sellRatio * 100)}%) 돈을 마련할 수 있습니다.</p>
+          <p className="m-note">식민지를 <b>담보로 잡혀</b>(투자액의 {Math.round(RULES.mortgageRatio * 100)}%, 그 식민지의 무역대금·수입으로 +10%를 갚아 나가면 되찾음) 또는 <b>팔아서</b>(투자액의 {Math.round(game.settings.sellRatio * 100)}%) 돈을 마련할 수 있습니다.</p>
           {!pick && (
             <div className="sell-grid">
               {cols.map((c) => (

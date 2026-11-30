@@ -19,6 +19,8 @@ export interface Settings {
   doubleRollAgain: boolean; // 주사위 2개가 더블이면 한 번 더
   diceChoice: boolean; // 주사위 2개: 합계 또는 한 개만큼 이동할지 고름
   lapSummary: boolean; // 출발을 지날 때 한 바퀴 결산 창
+  historyBonus: boolean; // 역사 보너스 점수 사용
+  decisionTimeSec: number; // 결정 제한시간(초), 0 = 끔
   moveChoices: number; // 나라마다 '주사위 하나만큼 이동'을 쓸 수 있는 횟수 (이동 선택권)
   noBankruptcy: boolean; // 파산 대신 국제은행 관리(채무국)로 계속 참여
   catchUpBonus: number; // 출발 통과 시 점수 꼴찌 나라 추가 지원금 (0 = 없음)
@@ -41,7 +43,7 @@ export interface PlayerState {
   lapStart?: number;
   lapTollIn?: number;
   lapTollOut?: number;
-  lapReport?: { colonies: number; income: number; toll: number; repay: number; bonus: number };
+  lapReport?: { colonies: number; income: number; toll: number; repay: number; bonus: number; mortgagePaid: number };
 }
 
 export interface ColonyState {
@@ -51,7 +53,7 @@ export interface ColonyState {
   lastDevelopedLap: number; // 마지막으로 확보/개발한 소유국의 바퀴 수
   earned: number; // 이 식민지에서 거둔 무역대금 누계
   everOwned: PlayerId[];
-  mortgage?: number; // 담보로 받은 돈 (0/없음 = 담보 아님). 담보 중에는 무역대금·수입·개발 없음
+  mortgage?: number; // 담보로 갚아야 할 남은 돈 (0/없음 = 담보 아님). 담보 중에는 무역대금·식민지 수입이 갚기에 쓰이고 개발 불가
 }
 
 export interface Alliance {
@@ -124,6 +126,8 @@ export interface RankRow {
   colonies: number; // 식민지 수 (파쇼다 제외)
   stages: number; // 식민화 단계 합
   fashoda: boolean;
+  history: number; // 역사 보너스 점수
+  debtPenalty: number; // 빚 감점
   score: number; // 식민지 점수 (승리 기준)
   bankrupt: boolean;
 }

@@ -1,6 +1,6 @@
-import { BOARD, COLONIES, NATIONS, RULES, SPECIAL_TILES } from '../../data/gameData';
+import { BOARD, COLONIES, NATIONS, RULES, SPECIAL_TILES, historicalNation } from '../../data/gameData';
 import { canApply, redeemCost } from '../../engine/reducer';
-import { colonyToll, currentPlayer, won } from '../../engine/selectors';
+import { colonyToll, currentPlayer, josa, won } from '../../engine/selectors';
 import { useGame } from '../../store/gameStore';
 import { useControlCtx } from '../controlContext';
 import type { GameState } from '../../engine/types';
@@ -26,10 +26,10 @@ export default function ColonyModal({ game, index, onClose }: { game: GameState;
           {c.earned > 0 && <span> · 지금까지 빠져나간 무역대금 {won(c.earned)}</span>}
         </p>
         <p className="m-line">{col.history}</p>
-        <p className="m-note">실제 역사에서의 지배국: <b>{col.historicalRuler}</b></p>
+        <p className="m-note">실제 역사에서의 지배국: <b>{col.historicalRuler}</b>{game.settings.historyBonus && historicalNation(id) && ['UK', 'FRANCE'].includes(historicalNation(id)!) && <> · 역사 보너스: {josa(`${NATIONS[historicalNation(id)!].name}이(가)`)} 가지면 +{RULES.historyBonus.own}점, 독일·미국이 차지하면 '저지' +{RULES.historyBonus.block}점</>}</p>
         <StageTable colonyId={id} current={c.owner ? c.stage : -1} />
         {c.owner && colonyToll(game, id) > col.stages[c.stage].toll && <p className="m-note">🗺 지역 독점 — 무역대금 {won(colonyToll(game, id))} ({RULES.monopolyMultiplier}배)</p>}
-        {c.mortgage ? <p className="m-note">🏦 담보 중 ({won(c.mortgage)} 대출) — 무역대금·식민지 수입·개발 없음</p> : null}
+        {c.mortgage ? <p className="m-note">🏦 담보 중 — 갚을 돈 {won(c.mortgage)}. 이 식민지의 무역대금·식민지 수입이 먼저 담보 갚기에 쓰이고, 다 갚으면 저절로 되찾습니다. 담보 중에는 개발할 수 없습니다.</p> : null}
         {c.owner === currentPlayer(game).id && (ctl?.canControl ?? true) && !game.pending && (
           <div className="btn-row">
             {!c.mortgage

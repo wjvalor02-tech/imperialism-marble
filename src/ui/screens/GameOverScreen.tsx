@@ -19,7 +19,7 @@ export default function GameOverScreen({ game }: { game: GameState }) {
       <div className="over-card">
         <p className="over-reason">{game.endReason === 'TIME_UP' ? '⏰ 수업 시간 종료 — 식민지 점수 순위' : '💥 다른 나라가 모두 파산했습니다'}</p>
         <h1><Flag id={winner} size={48} /> {NATIONS[winner].name} 승리!</h1>
-        <p className="muted">점수 = 식민지 1곳당 {v.perColony}점 + 식민화 단계마다 {v.perStage}점 + 파쇼다 {v.fashoda}점 · 동점이면 현금 − 대출이 많은 나라</p>
+        <p className="muted">점수 = 식민지 1곳당 {v.perColony}점 + 식민화 단계마다 {v.perStage}점 + 파쇼다 {v.fashoda}점 + 역사 보너스 − 빚 100만원마다 1점 · 동점이면 현금 − 대출이 많은 나라</p>
 
         <ol className="rank-list">
           {rows.map((r, i) => (
@@ -30,16 +30,17 @@ export default function GameOverScreen({ game }: { game: GameState }) {
                 <span className="seg cash" style={{ width: `${((r.colonies * v.perColony) / max) * 100}%` }} />
                 <span className="seg inv" style={{ width: `${((r.stages * v.perStage) / max) * 100}%` }} />
                 {r.fashoda && <span className="seg fa" style={{ width: `${(v.fashoda / max) * 100}%` }} />}
+                {r.history > 0 && <span className="seg hist" style={{ width: `${(r.history / max) * 100}%` }} />}
               </span>
               <span className="rank-total">
                 {r.bankrupt ? '파산' : `${r.score}점`}
-                {!r.bankrupt && <small>식민지 {r.colonies}곳 · 단계 합 {r.stages}{r.fashoda ? ' · 파쇼다' : ''} · 현금 {won(r.cash)}{r.loan ? ` · 대출 −${won(r.loan)}` : ''}</small>}
+                {!r.bankrupt && <small>식민지 {r.colonies}곳 · 단계 합 {r.stages}{r.fashoda ? ' · 파쇼다 3' : ''}{r.history ? ` · 역사 보너스 ${r.history}` : ''}{r.debtPenalty ? ` · 빚 −${r.debtPenalty}` : ''} · 현금 {won(r.cash)}{r.loan ? ` · 빚 ${won(r.loan)}` : ''}</small>}
               </span>
             </li>
           ))}
         </ol>
         <div className="legend">
-          <span><i className="seg cash" /> 식민지 수</span><span><i className="seg inv" /> 식민화 단계</span><span><i className="seg fa" /> 파쇼다</span>
+          <span><i className="seg cash" /> 식민지 수</span><span><i className="seg inv" /> 식민화 단계</span><span><i className="seg fa" /> 파쇼다</span><span><i className="seg hist" /> 역사 보너스</span>
         </div>
 
         <div className="over-next">

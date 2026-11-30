@@ -24,10 +24,12 @@ export default function SetupScreen({ mode, onBack }: { mode: GameMode; onBack: 
   const [doubleAgain, setDoubleAgain] = useState(true);
   const [diceChoice, setDiceChoice] = useState(true);
   const [noBankruptcy, setNoBankruptcy] = useState(true);
+  const [historyBonus, setHistoryBonus] = useState(true);
+  const [decisionSec, setDecisionSec] = useState(RULES.decisionTimeSec);
   const toggle = (id: PlayerNation) =>
     setNations((ns) => (ns.includes(id) ? ns.filter((x) => x !== id) : ALL.filter((x) => ns.includes(x) || x === id)));
 
-  const settings: Partial<Settings> = { startingMoney: money, timeLimitMinutes: Math.max(0, minutes), quizEnabled: quiz, developOnPassStart: passDev, diceCount: dice, randomOrder, doubleRollAgain: doubleAgain, diceChoice, noBankruptcy };
+  const settings: Partial<Settings> = { startingMoney: money, timeLimitMinutes: Math.max(0, minutes), quizEnabled: quiz, developOnPassStart: passDev, diceCount: dice, randomOrder, doubleRollAgain: doubleAgain, diceChoice, noBankruptcy, historyBonus, decisionTimeSec: Math.max(0, decisionSec) };
   const start = () => {
     if (mode === 'single') newGame(ALL, settings, pin, { mode: 'single', me, ai: ALL.filter((x) => x !== me) });
     else if (mode === 'hotseat') newGame(nations, settings, pin, { mode: 'hotseat', ai: [] });
@@ -91,6 +93,10 @@ export default function SetupScreen({ mode, onBack }: { mode: GameMode; onBack: 
             </select>
             <small>2개면 30분에 약 4~5바퀴</small>
           </label>
+          <label className="field">결정 제한시간 (초, 0=끔)
+            <input type="number" min={0} max={300} step={10} value={decisionSec} onChange={(e) => setDecisionSec(Number(e.target.value))} />
+            <small>지나면 돈을 쓰지 않는 쪽으로 자동 진행</small>
+          </label>
           <label className="field">교사 PIN (4자리)
             <input inputMode="numeric" maxLength={4} value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))} />
             <small>[⚙ 관리] 화면 잠금용 · 기본 0000</small>
@@ -118,6 +124,10 @@ export default function SetupScreen({ mode, onBack }: { mode: GameMode; onBack: 
           <label className="field check">
             <input type="checkbox" checked={noBankruptcy} onChange={(e) => setNoBankruptcy(e.target.checked)} />
             파산 대신 국제은행 관리 <small>끄면 원래대로 파산·탈락</small>
+          </label>
+          <label className="field check">
+            <input type="checkbox" checked={historyBonus} onChange={(e) => setHistoryBonus(e.target.checked)} />
+            역사 보너스 점수 <small>영·프 실제 식민지 +2 / 독·미 저지 +1</small>
           </label>
         </div>
 

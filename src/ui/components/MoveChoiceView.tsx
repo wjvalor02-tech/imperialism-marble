@@ -21,7 +21,7 @@ export default function MoveChoiceView({ game, options }: { game: GameState; opt
       const c = game.colonies[id];
       if (!c.owner) what = p.receivership ? '주인 없는 땅 (국제은행 관리 중이라 확보 불가)' : `주인 없는 땅 · 확보 ${won(COLONIES[id].price)}`;
       else if (c.owner === p.id) what = c.mortgage ? '내 식민지 (담보 중)' : '내 식민지 · 개발 기회';
-      else what = <><Flag id={c.owner} size={14} /> {NATIONS[c.owner].name} 식민지 · {c.mortgage ? '담보 중 (대금 없음)' : `대금 ${won(colonyToll(game, id))}`}</>;
+      else what = <><Flag id={c.owner} size={14} /> {NATIONS[c.owner].name} 식민지 · 대금 {won(colonyToll(game, id))}{c.mortgage ? ' (담보 갚기로)' : ''}</>;
     } else if (t.kind === 'ethiopia') what = `${won(SPECIAL_TILES.ethiopia.fee)} 납부`;
     else if (t.kind === 'china') what = `${won(SPECIAL_TILES.china.fee)} 납부 + 황금열쇠`;
     else if (t.kind === 'liberia') what = `${SPECIAL_TILES.liberia.skipTurns}턴 휴식`;

@@ -13,6 +13,7 @@ import { ControlContext } from '../controlContext';
 import { useAiDriver } from '../useAiDriver';
 import { useControl } from '../useControl';
 import { useMoveAnimation } from '../useMoveAnimation';
+import { useDecisionTimer } from '../useDecisionTimer';
 
 export default function GameScreen({ game }: { game: GameState }) {
   const { disp, rolling, busy, walker } = useMoveAnimation(game);
@@ -23,6 +24,7 @@ export default function GameScreen({ game }: { game: GameState }) {
   const elapsed = useGame((s) => s.elapsedSec);
   const control = useControl(game);
   useAiDriver(game, busy);
+  const timeLeft = useDecisionTimer(game, busy);
 
   // 효과음: 새 로그를 보고 판단
   const seen = useRef(game.logSeq);
@@ -56,6 +58,11 @@ export default function GameScreen({ game }: { game: GameState }) {
     <ControlContext.Provider value={control}>
     <div className="game">
       <TopBar game={game} onHost={() => setHost(true)} />
+      {timeLeft !== null && (
+        <div className={`decision-timer ${timeLeft <= 10 ? 'hurry' : ''}`} role="timer" aria-label={`결정 남은 시간 ${timeLeft}초`}>
+          ⏱ {timeLeft}초<small>지나면 자동 진행</small>
+        </div>
+      )}
       {toast && <button className="toast" role="alert" onClick={() => setToast(null)} title="눌러서 닫기">{toast} <span aria-hidden>✕</span></button>}
       <main className="game-main">
         <Board game={game} shown={shown.current} disp={disp} rolling={rolling} busy={busy} walker={walker} onTile={(i) => { if (!game.pending && !busy) setTile(i); }} />

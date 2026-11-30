@@ -18,6 +18,8 @@ export const DEFAULT_SETTINGS: Settings = {
   diceChoice: RULES.diceChoice,
   moveChoices: RULES.moveChoices,
   lapSummary: true,
+  historyBonus: true,
+  decisionTimeSec: RULES.decisionTimeSec,
   noBankruptcy: RULES.noBankruptcy,
   catchUpBonus: RULES.catchUpBonus,
 };
