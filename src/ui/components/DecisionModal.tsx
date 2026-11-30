@@ -46,13 +46,14 @@ export default function DecisionModal({ game }: { game: GameState }) {
   );
 
   // 다른 나라가 확보·개발·지불 등을 고르는 중이면 큰 창 대신 게임판을 가리지 않는 작은 안내만 보여 준다
-  if (!mine && ['BUY', 'DEVELOP', 'START_DEVELOP', 'PAY_TOLL', 'DEBT', 'FASHODA_OFFER', 'MOVE_CHOICE'].includes(pd.type)) {
+  if (!mine && (['BUY', 'DEVELOP', 'START_DEVELOP', 'PAY_TOLL', 'DEBT', 'FASHODA_OFFER', 'MOVE_CHOICE'].includes(pd.type) || (pd.type === 'NOTICE' && pd.kind === 'lap'))) {
     const what = pd.type === 'BUY' ? `${COLONIES[pd.colonyId].name} 확보 여부를 고르는 중 (${won(COLONIES[pd.colonyId].price)})`
       : pd.type === 'DEVELOP' ? `${COLONIES[pd.colonyId].name} 식민화를 진행할지 고르는 중`
       : pd.type === 'START_DEVELOP' ? '출발 통과 — 개발할 식민지를 고르는 중'
       : pd.type === 'PAY_TOLL' ? `${tileName(p.position)} 무역대금 ${won(pd.amount)}을 ${nationName(pd.owner)}에 내는 중`
       : pd.type === 'DEBT' ? '자금이 부족해 돈을 마련하는 중'
       : pd.type === 'MOVE_CHOICE' ? `주사위 ${game.lastRoll.join(' · ')} — 갈 곳을 고르는 중`
+      : pd.type === 'NOTICE' ? `${pd.title} · ${pd.lines[pd.lines.length - 1].replace('📊 ', '')}`
       : '파쇼다 점령 여부를 고르는 중';
     return (
       <div className="peek" role="status">

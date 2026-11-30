@@ -18,6 +18,8 @@ export interface Settings {
   randomOrder: boolean; // 게임 시작 때 차례 순서를 추첨
   doubleRollAgain: boolean; // 주사위 2개가 더블이면 한 번 더
   diceChoice: boolean; // 주사위 2개: 합계 또는 한 개만큼 이동할지 고름
+  lapSummary: boolean; // 출발을 지날 때 한 바퀴 결산 창
+  moveChoices: number; // 나라마다 '주사위 하나만큼 이동'을 쓸 수 있는 횟수 (이동 선택권)
   noBankruptcy: boolean; // 파산 대신 국제은행 관리(채무국)로 계속 참여
   catchUpBonus: number; // 출발 통과 시 점수 꼴찌 나라 추가 지원금 (0 = 없음)
 }
@@ -34,6 +36,12 @@ export interface PlayerState {
   tollReceived: number; // 받은 무역대금 총액 (성찰 활동용)
   tollPaid: number;
   receivership?: boolean; // 국제은행 관리 중(채무국): 빚을 다 갚을 때까지 새 식민지 확보 불가
+  moveChoicesLeft?: number; // 남은 이동 선택권
+  // 한 바퀴 결산용: 이번 바퀴 시작 때 돈, 이번 바퀴에 받은/낸 무역대금, 마지막 출발 통과 내역
+  lapStart?: number;
+  lapTollIn?: number;
+  lapTollOut?: number;
+  lapReport?: { colonies: number; income: number; toll: number; repay: number; bonus: number };
 }
 
 export interface ColonyState {
@@ -61,7 +69,7 @@ export interface Charge {
 }
 
 /** 결정이 끝난 뒤 이어서 할 일 */
-export type Continuation = 'END_TURN' | 'RESOLVE_TILE' | 'SIAM_JUMP' | 'RESUME' | 'START_DEV' | 'DRAW_KEY';
+export type Continuation = 'END_TURN' | 'RESOLVE_TILE' | 'SIAM_JUMP' | 'RESUME' | 'START_DEV' | 'DRAW_KEY' | 'LAP_SUMMARY';
 
 export type NoticeTone = 'info' | 'good' | 'bad' | 'history' | 'reflect';
 
@@ -81,6 +89,7 @@ export type Pending =
       minMs?: number; // 최소 표시 시간 (역사 카드)
       charges?: Charge[]; // 확인 시 납부
       then: Continuation;
+      kind?: 'lap'; // 한 바퀴 결산
     }
   | { type: 'KEY_DRAWN'; cardId: string; kept: boolean; result?: string } // result: 바로 쓰인 카드의 결과 한 줄
   | { type: 'KEY_CHOICE'; cardIds: [string, string] }

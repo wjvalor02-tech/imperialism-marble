@@ -9,9 +9,9 @@ import type { Action, GameState, PlayerId } from '../types';
 
 const ALL: PlayerId[] = ['UK', 'FRANCE', 'GERMANY', 'USA'];
 // 테스트는 원래 규칙 수치(주사위 1개, 500만원, 식민지 수입·개발 수 제한·더블 없음)로 시나리오를 검증한다
-const BASE = { diceCount: 1, startingMoney: 500, colonyIncome: 0, startDevelopLimit: 0, doubleRollAgain: false, diceChoice: false, noBankruptcy: false, catchUpBonus: 0 };
+const BASE = { diceCount: 1, startingMoney: 500, colonyIncome: 0, startDevelopLimit: 0, doubleRollAgain: false, diceChoice: false, noBankruptcy: false, catchUpBonus: 0, lapSummary: false };
 // 새 규칙(주사위 2개, 더블, 식민지 수입, 1곳 개발) 시나리오용
-const NEW = { startingMoney: 500, diceChoice: false, catchUpBonus: 0 };
+const NEW = { startingMoney: 500, diceChoice: false, catchUpBonus: 0, lapSummary: false };
 const newGame = () => createGame(ALL, BASE, 42);
 const keyId = (effect: string, nth = 0) => GOLDEN_KEYS.filter((k) => k.effect === effect)[nth].id;
 
@@ -645,7 +645,7 @@ describe('기본 설정 (밸런스 조정 값)', () => {
 });
 
 describe('조정 9: 전략·역전·자금·파산', () => {
-  const G = { startingMoney: 500, diceChoice: true, catchUpBonus: 0 };
+  const G = { startingMoney: 500, diceChoice: true, catchUpBonus: 0, lapSummary: false };
 
   it('주사위 고르기: 한 개만큼 이동할 수도 있고, 후보에 없는 칸 수는 거부', () => {
     let s = createGame(ALL, G, 3);
@@ -716,6 +716,43 @@ describe('조정 9: 전략·역전·자금·파산', () => {
     getPlayer(s, 'UK').position = 22;
     s = roll2(s, 1, 2); // 출발 통과
     expect(money(s, 'UK')).toBe(500 - 10 + 20);
+  });
+
+  it('이동 선택권: 하나만큼 이동하면 1장 쓰고, 다 쓰면 합계로 바로 이동', () => {
+    let s = createGame(ALL, { ...G, moveChoices: 1 }, 3);
+    s = roll2(s, 2, 5);
+    s = act(s, { type: 'MOVE_CHOOSE', steps: 2 });
+    expect(getPlayer(s, 'UK').moveChoicesLeft).toBe(0);
+    s = act(s, { type: 'SKIP' });
+    s.currentIdx = 0;
+    s = roll2(s, 1, 3); // 선택권이 없으니 고르는 창 없이 합계 4칸
+    expect(s.pending?.type).not.toBe('MOVE_CHOICE');
+    expect(getPlayer(s, 'UK').position).toBe(6);
+  });
+
+  it('합계 이동은 선택권을 쓰지 않는다', () => {
+    let s = createGame(ALL, { ...G, moveChoices: 1 }, 3);
+    s = roll2(s, 2, 5);
+    s = act(s, { type: 'MOVE_CHOOSE', steps: 7 });
+    expect(getPlayer(s, 'UK').moveChoicesLeft).toBe(1);
+  });
+
+  it('한 바퀴 결산: 거둔·낸 무역대금과 출발 수입·통행료, 자금 변화를 보여 준다', () => {
+    let s = createGame(ALL, { ...G, diceChoice: false, lapSummary: true }, 3);
+    own(s, 'egypt', 'UK', 1);
+    getPlayer(s, 'UK').lapTollIn = 30;
+    getPlayer(s, 'UK').lapTollOut = 15;
+    getPlayer(s, 'UK').position = 22;
+    s = roll2(s, 1, 2); // 출발 통과
+    expect(s.pending).toMatchObject({ type: 'NOTICE', kind: 'lap' });
+    const lines = (s.pending as { lines: string[] }).lines.join(' / ');
+    expect(lines).toContain('+30만원');
+    expect(lines).toContain('−15만원');
+    expect(lines).toContain('식민지 1곳');
+    expect(lines).toContain('바퀴 시작 500만원 → 지금 500만원 (변화 없음)'); // +10 수입 −10 통행료
+    s = act(s, { type: 'ACK' });
+    expect(getPlayer(s, 'UK').lapTollIn).toBe(0);
+    expect(s.pending).toMatchObject({ type: 'START_DEVELOP' });
   });
 
   it('지역 독점: 같은 대륙 3곳 이상이면 그 대륙 무역대금 1.5배', () => {

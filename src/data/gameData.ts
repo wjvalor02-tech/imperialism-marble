@@ -23,6 +23,7 @@ export const RULES = {
   doubleRollAgain: true,       // 주사위 2개가 같은 눈(더블)이면 한 번 더 굴림
   // ── 조정 9 (선생님 결정): 전략·역전·자금·파산 ──
   diceChoice: true,            // 주사위 2개를 굴린 뒤 '합계' 또는 '한 개'만큼 이동할지 고름
+  moveChoices: 3,              // 조정 10: 주사위 하나만큼 이동은 게임당 3번만 (이동 선택권). 합계 이동은 언제나 가능
   mortgageRatio: 0.5,          // 식민지 담보 대출: 투자액의 50%를 받음 (담보 중에는 무역대금·수입·개발 없음)
   mortgageInterest: 0.1,       // 담보를 되찾을 때 받은 돈 + 10%
   noBankruptcy: true,          // 파산 대신 '국제은행 관리(채무국)'로 계속 참여

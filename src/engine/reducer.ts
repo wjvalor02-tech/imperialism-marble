@@ -63,7 +63,7 @@ function apply(s: GameState, a: Action): boolean {
         addLog(s, { kind: 'event', player: p.id, text: `🎉 ${nationName(p.id)} 더블(${dice.join('+')})! 라이베리아 탈출 → ${steps}칸` });
       } else {
         s.bonusRoll = double && s.settings.doubleRollAgain;
-        if (s.settings.diceChoice && dice.length >= 2) {
+        if (s.settings.diceChoice && dice.length >= 2 && (p.moveChoicesLeft ?? s.settings.moveChoices ?? 0) > 0) {
           // 주사위 고르기: 합계 또는 한 개만큼 — 먼저 굴림만 보여 주고 이동할 칸을 고르게 한다
           s.rollSeq = (s.rollSeq ?? 0) + 1;
           const options = [...new Set([steps, ...dice])].sort((x, y) => y - x);
@@ -74,15 +74,25 @@ function apply(s: GameState, a: Action): boolean {
         addLog(s, { kind: 'event', player: p.id, text: `🎲 ${nationName(p.id)} 주사위 ${dice.join('+')} → ${steps}칸${s.bonusRoll ? ' (더블! 한 번 더)' : ''}` });
       }
       const charges = moveSteps(s, p, steps, 'dice');
-      processCharges(s, p.id, charges, 'START_DEV');
+      processCharges(s, p.id, charges, afterMove(s));
       return true;
     }
     case 'MOVE_CHOOSE': {
       if (pd?.type !== 'MOVE_CHOICE' || !pd.options.includes(a.steps)) return false;
+      const sumSteps = s.lastRoll.reduce((x, y) => x + y, 0);
+      const single = a.steps !== sumSteps;
+      if (single) {
+        // 주사위 하나만큼 가려면 이동 선택권 1장을 쓴다
+        const left = p.moveChoicesLeft ?? s.settings.moveChoices ?? 0;
+        if (left <= 0) return false;
+        p.moveChoicesLeft = left - 1;
+      }
       s.pending = null;
-      addLog(s, { kind: 'event', player: p.id, text: `🧭 ${nationName(p.id)}, ${a.steps}칸 이동을 선택` });
+      addLog(s, { kind: 'event', player: p.id, text: single
+        ? `🧭 ${nationName(p.id)}, 이동 선택권으로 주사위 하나(${a.steps})만큼 이동 (합계 ${sumSteps}칸 대신 · 남은 선택권 ${p.moveChoicesLeft}장)`
+        : `🧭 ${nationName(p.id)}, 합계 ${sumSteps}칸 이동` });
       const charges = moveSteps(s, p, a.steps, 'walk');
-      processCharges(s, p.id, charges, 'START_DEV');
+      processCharges(s, p.id, charges, afterMove(s));
       return true;
     }
     case 'MORTGAGE': {
@@ -469,6 +479,7 @@ function cont(s: GameState, then: Continuation) {
   else if (then === 'SIAM_JUMP') siamJump(s);
   else if (then === 'START_DEV') offerStartDevelop(s);
   else if (then === 'DRAW_KEY') drawKey(s);
+  else if (then === 'LAP_SUMMARY') lapSummary(s);
 }
 
 /** 이번 바퀴에 아직 개발하지 않은, 더 올릴 단계가 있는 내 식민지 */
@@ -513,7 +524,12 @@ function applyCharges(s: GameState, pid: PlayerId, charges: Charge[]) {
     }
     if (c.colonyId) {
       p.tollPaid += c.amount;
-      if (c.to !== 'BANK' && c.to !== 'CHINA_POOL') getPlayer(s, c.to).tollReceived += c.amount;
+      p.lapTollOut = (p.lapTollOut ?? 0) + c.amount;
+      if (c.to !== 'BANK' && c.to !== 'CHINA_POOL') {
+        const r = getPlayer(s, c.to);
+        r.tollReceived += c.amount;
+        r.lapTollIn = (r.lapTollIn ?? 0) + c.amount;
+      }
       if (s.colonies[c.colonyId]) s.colonies[c.colonyId].earned += c.amount;
     }
   }
@@ -536,20 +552,25 @@ function moveSteps(s: GameState, p: PlayerState, steps: number, kind: 'dice' | '
   let loanLeft = p.loan;
   const owned = Object.values(s.colonies).filter((c) => c.owner === p.id && !c.mortgage).length; // 담보 중인 곳은 수입 없음
   const trailing = isTrailing(s, p.id);
+  const report = { colonies: owned, income: 0, toll: 0, repay: 0, bonus: 0 };
   for (let i = 0; i < passes; i++) {
     p.lap += 1;
     addLog(s, { kind: 'event', player: p.id, text: `🏁 ${nationName(p.id)} 출발 통과 (${p.lap}바퀴 완료)` });
     // 식민지 수입: 식민지에서 거둔 이익이 본국으로 들어온다
     transfer(s, 'BANK', p.id, owned * (s.settings.colonyIncome ?? 0), `식민지 수입 ${owned}곳`);
+    report.income += owned * (s.settings.colonyIncome ?? 0);
     // 후발 제국 지원: 점수 꼴찌 나라는 조금 더 받는다 (모두 같은 점수면 없음)
-    if (trailing) transfer(s, 'BANK', p.id, s.settings.catchUpBonus ?? 0, '후발 제국 지원');
+    if (trailing) { transfer(s, 'BANK', p.id, s.settings.catchUpBonus ?? 0, '후발 제국 지원'); report.bonus += s.settings.catchUpBonus ?? 0; }
     charges.push({ to: 'BANK', amount: s.settings.passStartToll, reason: '출발 통행료' });
+    report.toll += s.settings.passStartToll;
     if (loanLeft > 0) {
       const r = Math.min(s.settings.loanRepayment, loanLeft);
       loanLeft -= r;
       charges.push({ to: 'BANK', amount: r, reason: '대출 상환', loanRepay: true });
+      report.repay += r;
     }
   }
+  if (passes > 0) p.lapReport = report;
   return charges;
 }
 
@@ -630,6 +651,39 @@ function resolveTile(s: GameState) {
   }
 }
 
+/** 이동한 뒤 할 일: 출발을 지났으면 한 바퀴 결산부터 */
+function afterMove(s: GameState): Continuation {
+  return (s.move.passes ?? 0) > 0 && s.settings.lapSummary ? 'LAP_SUMMARY' : 'START_DEV';
+}
+
+/** 한 바퀴 결산: 지난 바퀴에 거둔·낸 무역대금과 출발 통과 수입·지출, 자금 변화 */
+function lapSummary(s: GameState) {
+  const p = currentPlayer(s);
+  const r = p.lapReport ?? { colonies: 0, income: 0, toll: 0, repay: 0, bonus: 0 };
+  const start = p.lapStart ?? s.settings.startingMoney;
+  const diff = p.money - start;
+  const sign = (n: number) => (n === 0 ? '변화 없음' : n > 0 ? `+${won(n)}` : `−${won(-n)}`);
+  const lines = [
+    `💰 다른 나라에게서 거둔 무역대금 +${won(p.lapTollIn ?? 0)}`,
+    `💸 다른 나라에 낸 무역대금 −${won(p.lapTollOut ?? 0)}`,
+    `🌍 식민지 수입 +${won(r.income)} (식민지 ${r.colonies}곳 × ${won(s.settings.colonyIncome ?? 0)})`,
+    `🏁 출발 통행료 −${won(r.toll)}`,
+  ];
+  if (r.repay) lines.push(`🏦 빚 갚기 −${won(r.repay)} (남은 빚 ${won(p.loan)})`);
+  if (r.bonus) lines.push(`🤝 후발 제국 지원 +${won(r.bonus)}`);
+  lines.push(`📊 자금: 바퀴 시작 ${won(start)} → 지금 ${won(p.money)} (${sign(diff)})`);
+  addLog(s, { kind: 'event', player: p.id, text: `📒 ${nationName(p.id)} ${p.lap}바퀴 결산: 무역대금 +${won(p.lapTollIn ?? 0)} / −${won(p.lapTollOut ?? 0)}, 자금 ${won(start)} → ${won(p.money)}` });
+  // 다음 바퀴 집계를 새로 시작
+  p.lapStart = p.money;
+  p.lapTollIn = 0;
+  p.lapTollOut = 0;
+  notice(s, {
+    tone: 'reflect', icon: '📒', title: `${nationName(p.id)} — ${p.lap}바퀴 결산`, lines,
+    note: '식민지에서 거둔 돈은 그 땅 사람들의 노동과 자원에서 나왔다. 그 사람들의 몫은 얼마였을까?',
+    then: 'START_DEV', kind: 'lap',
+  });
+}
+
 /** 담보를 되찾는 데 드는 돈 */
 export const redeemCost = (mortgage: number) => Math.ceil(mortgage * (1 + RULES.mortgageInterest));
 
@@ -660,7 +714,7 @@ function siamJump(s: GameState) {
   if (!d) return endTurn(s);
   addLog(s, { kind: 'event', player: p.id, text: `🐘 시암 → ${tileName((p.position + d) % BOARD_SIZE)}(으)로 이동` });
   const charges = moveSteps(s, p, d, 'jump');
-  processCharges(s, p.id, charges, 'START_DEV');
+  processCharges(s, p.id, charges, afterMove(s));
 }
 
 function sellColony(s: GameState, pid: PlayerId, cid: string): number {

@@ -16,6 +16,8 @@ export const DEFAULT_SETTINGS: Settings = {
   randomOrder: false, // 설정 화면에서 켬(기본 켬). 엔진 기본은 꺼서 테스트·시뮬레이션의 나라 순서를 고정
   doubleRollAgain: RULES.doubleRollAgain,
   diceChoice: RULES.diceChoice,
+  moveChoices: RULES.moveChoices,
+  lapSummary: true,
   noBankruptcy: RULES.noBankruptcy,
   catchUpBonus: RULES.catchUpBonus,
 };
@@ -33,6 +35,7 @@ export function createGame(nations: PlayerId[], settings: Partial<Settings> = {}
     players: nations.map((id) => ({
       id, money: st.startingMoney, position: 0, lap: 0, skipTurns: 0, loan: 0,
       heldCards: [], bankrupt: false, tollReceived: 0, tollPaid: 0,
+      moveChoicesLeft: st.moveChoices, lapStart: st.startingMoney, lapTollIn: 0, lapTollOut: 0,
     })),
     currentIdx: 0,
     turn: 1,

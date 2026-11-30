@@ -134,7 +134,10 @@ function bestMove(s: GameState, me: PlayerId, options: number[]): number {
     else if (t.kind === 'fashoda') v += s.fashoda.owner && s.fashoda.owner !== me ? 10 - SPECIAL_TILES.fashoda.toll : 10;
     return v;
   };
-  return [...options].sort((a, b) => value(b) - value(a) || b - a)[0];
+  // 합계 이동은 공짜, 하나만큼 이동은 선택권을 쓰므로 합계보다 충분히(25 이상) 좋을 때만
+  const sum = s.lastRoll.reduce((x, y) => x + y, 0);
+  const best = [...options].sort((a, b) => value(b) - value(a) || b - a)[0];
+  return best !== sum && value(best) - value(sum) < 25 ? sum : best;
 }
 const enemyColonies = (s: GameState, me: PlayerId) =>
   Object.keys(s.colonies).filter((c) => s.colonies[c].owner && s.colonies[c].owner !== me);

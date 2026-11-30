@@ -31,12 +31,13 @@ export default function MoveChoiceView({ game, options }: { game: GameState; opt
     return { name: tileTitle(pos), what, passes };
   };
 
-  const label = (steps: number) => (steps === a + b ? `합계 ${a} + ${b}` : `주사위 ${steps} 하나`);
+  const label = (steps: number) => (steps === a + b ? `합계 ${a} + ${b}` : `주사위 ${steps} 하나 · 선택권 1장`);
+  const left = p.moveChoicesLeft ?? game.settings.moveChoices ?? 0;
 
   return (
     <>
       <h2 className="m-title">어디로 갈까요?</h2>
-      <p className="m-line">주사위 <b>{a}</b> · <b>{b}</b> — 두 눈의 합계만큼, 또는 주사위 하나만큼 갈 수 있습니다.</p>
+      <p className="m-line">주사위 <b>{a}</b> · <b>{b}</b> — 합계만큼 가거나, <b>이동 선택권</b>(남은 {left}장)을 1장 써서 주사위 하나만큼 갈 수 있습니다.</p>
       <div className="move-choice">
         {options.map((steps) => {
           const x = info(steps);

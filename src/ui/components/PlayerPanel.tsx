@@ -38,6 +38,7 @@ export default function PlayerPanel({ game, canAct, onUseCard }: Props) {
                   <div><dt>식민지</dt><dd>{ownedColonies(game, p.id).length}곳{game.fashoda.owner === p.id ? ' + 파쇼다' : ''}</dd></div>
                   <div><dt>점수</dt><dd>{row.score}점</dd></div>
                   <div><dt>바퀴</dt><dd>{p.lap}</dd></div>
+                  {game.settings.diceChoice && <div><dt>선택권</dt><dd>{p.moveChoicesLeft ?? game.settings.moveChoices ?? 0}장</dd></div>}
                   {p.loan > 0 && <div><dt>남은 대출</dt><dd className="neg">{won(p.loan)}</dd></div>}
                 </dl>
                 <div className="pbadges">
