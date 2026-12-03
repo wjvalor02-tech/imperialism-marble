@@ -7,6 +7,7 @@ import { installAudioUnlock } from './ui/audio';
 import { isMusicPlaying, startMusic, stopMusic } from './ui/music';
 import GameOverScreen from './ui/screens/GameOverScreen';
 import GameScreen from './ui/screens/GameScreen';
+import GuideScreen from './ui/screens/GuideScreen';
 import HostLobbyScreen from './ui/screens/HostLobbyScreen';
 import JoinScreen from './ui/screens/JoinScreen';
 import ModeScreen from './ui/screens/ModeScreen';
@@ -23,6 +24,7 @@ export default function App() {
   const net = useNet();
   const [setupMode, setSetupMode] = useState<GameMode | null>(null);
   const [joining, setJoining] = useState(wantsJoin);
+  const [guide, setGuide] = useState(false); // 게임 룰 안내: 나라·설정을 고르기 전, 또는 첫 화면의 [게임 방법]
   // 새로고침 후 저장된 게임이 있으면 [이어하기]부터 묻는다 (그동안 타이머는 멈춤)
   const [askResume, setAskResume] = useState(() => !wantsJoin() && useGame.getState().game?.phase === 'PLAYING');
 
@@ -71,8 +73,9 @@ export default function App() {
   // ── 방장·싱글·한 화면 ──
   if (!game) {
     if (net.role === 'host' && net.hostSetup) return <HostLobbyScreen />;
+    if (guide) return <GuideScreen doneLabel={setupMode ? '게임 준비하기' : '처음으로'} onDone={() => setGuide(false)} onBack={setupMode ? () => { setGuide(false); setSetupMode(null); } : undefined} />;
     if (setupMode) return <SetupScreen mode={setupMode} onBack={() => setSetupMode(null)} />;
-    return <ModeScreen onPick={setSetupMode} onJoin={() => setJoining(true)} />;
+    return <ModeScreen onPick={(m) => { setSetupMode(m); setGuide(true); }} onGuide={() => setGuide(true)} onJoin={() => setJoining(true)} />;
   }
   if (askResume && game.phase === 'PLAYING') return <ResumeScreen game={game} onResume={() => setAskResume(false)} />;
   return route(game);

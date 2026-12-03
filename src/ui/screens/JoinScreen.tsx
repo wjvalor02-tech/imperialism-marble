@@ -6,16 +6,20 @@ import { josa } from '../../engine/selectors';
 import { useNet } from '../../net/netStore';
 import { useGame } from '../../store/gameStore';
 import Flag from '../components/Flag';
+import GuideScreen from './GuideScreen';
 
 const ALL = Object.keys(NATIONS) as PlayerNation[];
 
-/** 학생 기기: 방 코드 입력 → 나라 고르기 → 시작 대기 */
+const GUIDE_SEEN = 'imperial-guide-seen';
+
+/** 학생 기기: 방 코드 입력 → 게임 룰 안내 → 나라 고르기 → 시작 대기 */
 export default function JoinScreen() {
   const { role, room, seats, names, myNation, clientId, notice, status, kind } = useNet();
   const game = useGame((s) => s.game);
   const ai = useGame((s) => s.session.ai);
   const [code, setCode] = useState(() => new URLSearchParams(location.search).get('room')?.toUpperCase() ?? '');
   const [name, setName] = useState(() => sessionStorage.getItem('imperial-name') ?? '');
+  const [guideSeen, setGuideSeen] = useState(() => sessionStorage.getItem(GUIDE_SEEN) === '1');
   const joined = role === 'client' && room;
 
   if (!joined) {
@@ -35,6 +39,10 @@ export default function JoinScreen() {
   }
 
   const started = !!game;
+  // 이미 시작한 게임에 다시 들어올 때는 건너뛴다
+  if (!guideSeen && !started && !myNation) {
+    return <GuideScreen doneLabel="나라 고르기" onDone={() => { sessionStorage.setItem(GUIDE_SEEN, '1'); setGuideSeen(true); }} />;
+  }
   const canPick = (n: PlayerNation) => {
     const owner = seats[n];
     if (owner === clientId) return true;

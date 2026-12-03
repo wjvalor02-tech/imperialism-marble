@@ -3,7 +3,7 @@ import { useGame, type GameMode } from '../../store/gameStore';
 import { startMusic } from '../music';
 
 /** 첫 화면: 배경 일러스트 + 게임 방식 고르기 */
-export default function ModeScreen({ onPick, onJoin }: { onPick: (m: GameMode) => void; onJoin: () => void }) {
+export default function ModeScreen({ onPick, onJoin, onGuide }: { onPick: (m: GameMode) => void; onJoin: () => void; onGuide: () => void }) {
   return (
     <main className="mode-screen title-bg">
       <div className="mode-hero">
@@ -27,7 +27,10 @@ export default function ModeScreen({ onPick, onJoin }: { onPick: (m: GameMode) =
         </div>
       </div>
       <button className="link-btn" onClick={() => onPick('hotseat')}>인터넷 없이 한 화면에서 돌아가며 하기 →</button>
-      <MusicToggle />
+      <div className="mode-foot">
+        <button className="music-toggle" onClick={onGuide}>📖 게임 방법</button>
+        <MusicToggle />
+      </div>
     </main>
   );
 }

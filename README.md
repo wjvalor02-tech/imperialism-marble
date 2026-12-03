@@ -74,3 +74,9 @@ npm run build      # dist/index.html 한 파일로 빌드
 - `src/data/gameData.ts` — 모든 수치·역사 설명 (단일 출처), `src/data/quiz.ts` — OX 퀴즈 20문항
 - `src/engine/` — 순수 TypeScript 게임 엔진(reducer), 테스트는 `src/engine/__tests__`
 - `src/store/` — Zustand + localStorage 저장, `src/ui/` — 화면
+
+## 휴대폰 홈화면에 앱처럼 추가하기
+- **아이폰:** 사파리로 웹 주소를 열고 공유 버튼 → [홈 화면에 추가]
+- **안드로이드:** 크롬으로 웹 주소를 열고 오른쪽 위 ⋮ → [홈 화면에 추가]
+- 카카오톡 안에서 열린 창에서는 추가할 수 없습니다. 먼저 사파리·크롬으로 여세요.
+- 아이콘과 앱 이름은 `public/` 폴더에 있습니다. 열려면 인터넷 연결이 필요합니다.
