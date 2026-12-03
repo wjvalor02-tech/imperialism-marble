@@ -877,3 +877,121 @@ button.toast span { margin-left: 10px; opacity: .8; }
   .guide-list b { font-size: 27px; }
   .guide-list li > span > span { font-size: 24px; line-height: 1.35; }
 }
+
+/* ═══════════ 국가 카드: 네 나라가 한 화면에 ═══════════ */
+.pcard { position: relative; min-width: 0; }
+.pcard header { flex-wrap: nowrap; }
+.pcard h3 { white-space: nowrap; }
+.pcard .pmoney { order: 3; margin: 0; white-space: nowrap; }
+.pstats { display: flex; flex-wrap: wrap; gap: 2px 16px; margin-top: 4px; }
+.pstats > div { display: flex; align-items: baseline; gap: 5px; white-space: nowrap; }
+/* 스킬·상태·황금열쇠를 한 줄에 이어서 */
+.pchips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
+.pchips .pkeys, .pchips .pbadges { display: contents; }
+
+/* 가로 화면(PC·전자칠판·태블릿): 게임판은 높이에 맞추고 남는 폭을 모두 카드에. 넓으면 2×2, 좁으면 한 줄 */
+@media (min-width: 701px) and (min-height: 561px) and (orientation: landscape) {
+  .game { height: 100dvh; min-height: 0; overflow: hidden; }
+  .game-main { grid-template-columns: minmax(0, calc(100dvh - 100px)) minmax(290px, 1fr); }
+  .board-wrap { container-type: size; }
+  .board { width: min(100cqw, 100cqh); }
+  .players { grid-template-columns: repeat(auto-fit, minmax(max(270px, 40%), 1fr)); grid-auto-rows: minmax(min-content, 300px);
+    align-content: center; gap: 12px; padding: 4px; overflow-y: auto; }
+  .pcard { padding: 12px 16px; }
+  .pstats { font-size: 17px; }
+  .pstats dd { font-size: 20px; }
+}
+/* 넓은 화면은 뒷자리에서도 읽히게 */
+@media (min-width: 1700px) and (min-height: 800px) {
+  .pcard { padding: 18px 22px; }
+  .pcard h3 { font-size: 32px; }
+  .pcard .pmoney { font-size: 36px; }
+  .pstats { font-size: 22px; gap: 8px 22px; margin-top: 12px; }
+  .pstats dd { font-size: 26px; }
+  .pchips { gap: 10px; margin-top: 14px; }
+  .pchips .keychip { font-size: 20px; }
+  .pchips .keychip small { font-size: 16px; }
+  .pchips .badge { font-size: 18px; }
+}
+/* 세로로 든 태블릿: 게임판을 조금 줄이고 아래에 2×2 */
+@media (min-width: 701px) and (orientation: portrait) {
+  .board { width: min(100cqw, calc(100dvh - 350px)); }
+  .players { grid-template-columns: 1fr 1fr; }
+}
+/* 휴대폰: 카드를 납작하게 */
+@media (max-width: 700px), (orientation: landscape) and (max-height: 560px) {
+  .pcard { padding: 6px 8px; }
+  .pcard h3 { font-size: 15px; }
+  .pcard .pmoney { font-size: 15px; }
+  .pcard .badge.now { position: absolute; top: -7px; right: 6px; }
+  .pstats { font-size: 12px; gap: 0 8px; margin-top: 1px; }
+  .pstats > div { gap: 3px; }
+  .pstats > div:nth-child(2) dt { display: none; } /* '3점'만으로 뜻이 통함 */
+  .pchips { gap: 4px; margin-top: 4px; }
+  .pchips .keychip { font-size: 11.5px; padding: 2px 6px; border-width: 1.5px; }
+  .pchips .badge { font-size: 11px; padding: 1px 6px; }
+  .keychip.skillchip { flex-direction: row; align-items: baseline; gap: 4px; }
+  .keychip.skillchip small { font-size: 10.5px; }
+  .decision-timer { pointer-events: none; font-size: 13px; padding: 1px 7px; border-radius: 9px; border-width: 1.5px; }
+}
+/* 결정 제한시간: 카드도 칸도 가리지 않게 게임판 가운데 오른쪽 위 구석으로 */
+@media (max-width: 700px) { .decision-timer { bottom: auto; top: calc(52px + 14.3vw); right: calc(14.3vw + 6px); } }
+@media (orientation: landscape) and (max-height: 560px) {
+  .decision-timer { bottom: auto; right: auto; top: calc(14.3dvh + 6px); left: calc((100vw - clamp(190px, 30vw, 260px)) / 2 + 35dvh - 66px); }
+}
+/* 가로로 든 태블릿·작은 노트북: 카드가 한 줄로 쌓이므로 납작하게 */
+@media (min-width: 701px) and (max-width: 1199px) and (min-height: 561px) and (orientation: landscape) {
+  .players { gap: 7px; }
+  .pcard { padding: 7px 10px; border-left-width: 8px; line-height: 1.25; }
+  .pcard h3 { font-size: 18px; }
+  .pcard .pmoney { font-size: 19px; }
+  .pcard header svg { width: 28px; height: auto; }
+  .pstats { font-size: 13px; gap: 0 9px; margin-top: 2px; }
+  .pstats dd { font-size: 15px; }
+  .pchips { gap: 4px; margin-top: 4px; }
+  .pchips .keychip { font-size: 13px; padding: 2px 7px; flex-direction: row; align-items: baseline; gap: 4px; }
+  .pchips .keychip:not(.skillchip) small { display: none; }
+  .pchips .badge { font-size: 12px; padding: 1px 7px; }
+}
+@media (max-width: 700px), (orientation: landscape) and (max-height: 560px) {
+  .pcard .badge.now { top: -11px; line-height: 1.2; }
+  .pcard { line-height: 1.3; }
+}
+/* 가로로 든 휴대폰: 높이가 가장 낮은 화면 */
+@media (orientation: landscape) and (max-height: 560px) {
+  .players { gap: 6px; padding: 10px 6px 4px; }
+  .pcard { padding: 2px 7px; line-height: 1.2; }
+  .pcard header svg { width: 20px; height: auto; }
+  .pcard h3, .pcard .pmoney { font-size: 13.5px; }
+  .pstats { font-size: 11px; margin-top: 0; }
+  .pchips { gap: 3px; margin-top: 2px; }
+  .pchips .keychip { font-size: 10.5px; padding: 0 5px; }
+  .pchips .badge { font-size: 10px; padding: 0 5px; }
+}
+/* 휴대폰 세로: 남는 높이를 게임판 위아래에 나누지 않고 위에서부터 붙인다 */
+@media (max-width: 700px) and (orientation: portrait) { .game-main { align-content: start; } }
+@media (orientation: landscape) and (max-height: 560px) {
+  .pcard { padding: 4px 7px; }
+  .pcard h3, .pcard .pmoney { font-size: 14.5px; }
+  .pstats { font-size: 12px; }
+  .pstats dd { font-size: 12.5px; }
+  .pchips .keychip { font-size: 11px; }
+}
+/* 다른 나라가 결정하는 동안의 안내: 국가 카드를 덮지 않게 게임판 한가운데로 (주사위 창이 비는 자리) */
+.peek { width: max-content; bottom: auto; transform: translate(-50%, -50%); }
+@media (min-width: 701px) and (min-height: 561px) and (orientation: landscape) {
+  .peek { left: calc((100dvh - 100px) / 2 + 12px); top: calc(50dvh + 36px); max-width: calc((100dvh - 100px) * .66); }
+}
+@media (min-width: 701px) and (orientation: portrait) {
+  .peek { top: calc(80px + min(100vw, 100dvh - 350px) / 2); max-width: 60vw; }
+}
+@media (max-width: 700px) and (orientation: portrait) { .peek { top: calc(52px + 52vw); max-width: 66vw; } }
+@media (orientation: landscape) and (max-height: 560px) {
+  .peek { left: calc((100vw - clamp(190px, 30vw, 260px)) / 2); top: 54dvh; max-width: 66dvh; font-size: 13px; padding: 8px 12px; }
+}
+/* 휴대폰 상단바: '나: ○○' 표시가 있으면 제목을 숨겨 한 줄로 유지 */
+@media (max-width: 700px) {
+  .topbar:has(.me-badge) .brand { display: none; }
+  .top-actions { flex: none; }
+  .top-actions .btn.small { white-space: nowrap; }
+}

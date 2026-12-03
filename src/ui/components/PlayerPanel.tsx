@@ -33,12 +33,12 @@ export default function PlayerPanel({ game, canAct, onUseCard }: Props) {
             <header>
               <Flag id={p.id} size={26} />
               <h3>{n.name}</h3>
+              {!p.bankrupt && <span className="pmoney">{won(p.money)}</span>}
               {isCur && !p.bankrupt && <span className="badge now">차례</span>}
               {p.bankrupt && <span className="badge dead">파산</span>}
             </header>
             {!p.bankrupt && (
               <>
-                <div className="pmoney">{won(p.money)}</div>
                 <dl className="pstats">
                   <div><dt>식민지</dt><dd>{ownedColonies(game, p.id).length}곳{game.fashoda.owner === p.id ? ' + 파쇼다' : ''}</dd></div>
                   <div><dt>점수</dt><dd>{row.score}점</dd></div>
@@ -46,13 +46,14 @@ export default function PlayerPanel({ game, canAct, onUseCard }: Props) {
                   {game.settings.diceChoice && <div><dt>선택권</dt><dd>{p.moveChoicesLeft ?? game.settings.moveChoices ?? 0}장</dd></div>}
                   {p.loan > 0 && <div><dt>남은 대출</dt><dd className="neg">{won(p.loan)}</dd></div>}
                 </dl>
+                <div className="pchips">
+                {game.settings.nationSkills && <SkillChip game={game} player={p} />}
                 <div className="pbadges">
                   {p.skipTurns > 0 && <span className="badge warn">⛓ 라이베리아 {p.skipTurns}턴</span>}
                   {al && <span className="badge ally">🤝 {nationName(al.a === p.id ? al.b : al.a)}과 동맹</span>}
                   {p.receivership && <span className="badge warn">🏦 국제은행 관리</span>}
                   {monopolyRegions(game, p.id).map((r) => <span key={r} className="badge ally">🗺 {REGION[r as keyof typeof REGION].name} 독점</span>)}
                 </div>
-                {game.settings.nationSkills && <SkillChip game={game} player={p} />}
                 {p.heldCards.length > 0 && !canSee(p.id) && (
                   <div className="pkeys"><span className="keychip hidden-keys" title="카드 내용은 그 나라만 볼 수 있습니다">🔑 황금열쇠 {p.heldCards.length}장</span></div>
                 )}
@@ -71,6 +72,7 @@ export default function PlayerPanel({ game, canAct, onUseCard }: Props) {
                     })}
                   </div>
                 )}
+                </div>
               </>
             )}
           </section>
