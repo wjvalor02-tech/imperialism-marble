@@ -1,4 +1,4 @@
-import { BOARD, COLONIES, GOLDEN_KEYS, NATIONS, SPECIAL_TILES, RULES, earnsHistoryBonus } from '../data/gameData';
+import { BOARD, COLONIES, GOLDEN_KEYS, NATIONS, SPECIAL_TILES, RULES, earnsHistoryBonus, GERMANY_PROVOKE, NATION_SKILLS } from '../data/gameData';
 import type { Account, GameState, PlayerId, PlayerState, RankRow } from './types';
 
 export const won = (n: number) => `${n.toLocaleString('ko-KR')}만원`;
@@ -45,7 +45,7 @@ export const currentPlayer = (s: GameState) => s.players[s.currentIdx];
 /** 지금 결정을 내려야 하는 나라 (방어·동맹 응답, 부채 처리는 차례가 아닌 나라일 수 있음) */
 export function actorOf(s: GameState): PlayerId {
   const pd = s.pending;
-  if (pd?.type === 'DEFENSE_PROMPT') return pd.defender;
+  if (pd?.type === 'DEFENSE_PROMPT' || pd?.type === 'PROVOKE_PROMPT') return pd.defender;
   if (pd?.type === 'ALLIANCE_PROMPT') return pd.to;
   if (pd?.type === 'DEBT') return pd.debtor;
   return currentPlayer(s).id;
@@ -63,6 +63,26 @@ export function tileName(index: number): string {
 export function skillReady(s: GameState, id: PlayerId): boolean {
   const p = getPlayer(s, id);
   return !!s.settings.nationSkills && !p.bankrupt && p.lap >= RULES.skillFromLap && !p.skillCd;
+}
+/** 세계 정책이 '도발' 단계인지: 빈 땅이 RULES.skillGermanyEmptyMax곳 이하 (빈 땅이 다시 늘면 할인으로 돌아감) */
+export const provokePhase = (s: GameState) => Object.values(s.colonies).filter((c) => !c.owner).length <= RULES.skillGermanyEmptyMax;
+/** 지금 적용되는 국가 스킬 설명 */
+export const skillInfo = (s: GameState, id: PlayerId) => (id === 'GERMANY' && provokePhase(s) ? GERMANY_PROVOKE : NATION_SKILLS[id]);
+/** 도발 대결에서 상대 눈에 더하는 수: 지키는 쪽 기본 + 개발 단계 + (독일이 아닌 나라와 동맹 중이면 동맹 보너스) */
+export function provokeDefense(s: GameState, colonyId: string): number {
+  const c = s.colonies[colonyId];
+  const allied = s.players.some((x) => x.id !== c.owner && x.id !== 'GERMANY' && !x.bankrupt && isAllied(s, c.owner!, x.id));
+  return c.stage + RULES.provokeHomeBonus + (allied ? RULES.provokeAllyBonus : 0);
+}
+/** 독일이 지금(대금을 낼 차례에) 도발할 수 있는지 */
+export function canProvoke(s: GameState): boolean {
+  const pd = s.pending;
+  const p = currentPlayer(s);
+  if (pd?.type !== 'PAY_TOLL' || p.id !== 'GERMANY' || p.receivership || pd.allied || !skillReady(s, p.id) || !provokePhase(s)) return false;
+  const c = s.colonies[pd.colonyId]; // 파쇼다는 대상이 아님
+  if (!c || c.stage > RULES.provokeMaxStage) return false;
+  const rivals = s.players.filter((x) => x.id !== p.id && !x.bankrupt).length;
+  return rivals < 2 || p.lastProvoked !== pd.owner;
 }
 /** 스킬을 쓴 확보·개발 비용 (독일: 확보, 프랑스: 개발). 올림 */
 export const skillBuyPrice = (price: number) => Math.ceil(price * (1 - RULES.skillGermanyDiscount));

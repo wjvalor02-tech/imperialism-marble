@@ -915,3 +915,79 @@ describe('조정 12: 국가 스킬', () => {
     expect(s.pending).toMatchObject({ type: 'NOTICE', kind: 'lap' });
   });
 });
+
+describe('조정 13: 세계 정책이 빈 땅 2곳 이하에서 도발로 전환', () => {
+  const K = { startingMoney: 500, catchUpBonus: 0, lapSummary: false, historyBonus: false, nationSkills: true };
+  /** 빈 땅을 empty곳만 남기고, 독일이 프랑스의 알제리(stage단계)에 도착한 상태 */
+  const at = (empty: number, stage = 0) => {
+    const s = createGame(ALL, K, 3);
+    s.currentIdx = ALL.indexOf('GERMANY');
+    getPlayer(s, 'GERMANY').lap = 1;
+    const ids = Object.keys(COLONIES).filter((c) => c !== 'algeria');
+    ids.slice(empty).forEach((c) => own(s, c, 'USA', 0));
+    own(s, 'algeria', 'FRANCE', stage);
+    const toll = COLONIES.algeria.stages[stage].toll;
+    s.pending = { type: 'PAY_TOLL', colonyId: 'algeria', owner: 'FRANCE', amount: toll, baseAmount: toll, allied: false };
+    return s;
+  };
+  const duel = (s: GameState, g: number, d: number) => {
+    const c = structuredClone(act(s, { type: 'PROVOKE' }));
+    forceDice(c, g, d);
+    return act(c, { type: 'RESPOND_PROVOKE', concede: false });
+  };
+
+  it('빈 땅 3곳이면 할인만, 2곳이면 도발만', () => {
+    const three = at(3);
+    expect(reduce(three, { type: 'PROVOKE' })).toBe(three);
+    const empty = Object.keys(three.colonies).find((c) => !three.colonies[c].owner)!;
+    three.pending = { type: 'BUY', colonyId: empty };
+    expect(reduce(three, { type: 'BUY_COLONY', skill: true })).not.toBe(three);
+    const two = at(2);
+    expect(act(two, { type: 'PROVOKE' }).pending).toMatchObject({ type: 'PROVOKE_PROMPT', defender: 'FRANCE' });
+    two.pending = { type: 'BUY', colonyId: Object.keys(two.colonies).find((c) => !two.colonies[c].owner)! };
+    expect(reduce(two, { type: 'BUY_COLONY', skill: true })).toBe(two);
+  });
+
+  it('타협: 보상금 15만원을 받고 대금은 내지 않으며 쿨타임이 돈다', () => {
+    const s = act(act(at(2), { type: 'PROVOKE' }), { type: 'RESPOND_PROVOKE', concede: true });
+    expect(money(s, 'GERMANY')).toBe(515);
+    expect(money(s, 'FRANCE')).toBe(485);
+    expect(s.colonies.algeria.owner).toBe('FRANCE');
+    expect(skillReady(s, 'GERMANY')).toBe(false);
+    const poor = act(at(2), { type: 'PROVOKE' });
+    getPlayer(poor, 'FRANCE').money = 10;
+    expect(reduce(poor, { type: 'RESPOND_PROVOKE', concede: true })).toBe(poor);
+  });
+
+  it('거부 후 대결: 지키는 쪽 +1 + 개발 단계, 이기면 빼앗고 지면 대금 3배', () => {
+    expect(duel(at(2, 0), 5, 3).colonies.algeria.owner).toBe('GERMANY');
+    expect(duel(at(2, 0), 4, 3).colonies.algeria.owner).toBe('FRANCE');
+    expect(duel(at(2, 1), 6, 3).colonies.algeria).toMatchObject({ owner: 'GERMANY', stage: 1 });
+    const lost = act(duel(at(2, 1), 5, 3), { type: 'ACK' });
+    expect(lost.colonies.algeria.owner).toBe('FRANCE');
+    expect(money(lost, 'GERMANY')).toBe(500 - 45); // 15 × 3
+    expect(money(lost, 'FRANCE')).toBe(545);
+    expect(lost.players[lost.currentIdx].id).toBe('USA');
+  });
+
+  it('상대가 다른 나라와 동맹 중이면 상대 눈 +1', () => {
+    const s = at(2, 0);
+    s.alliances.push({ a: 'UK', b: 'FRANCE', endLap: 9 });
+    expect(duel(s, 5, 3).colonies.algeria.owner).toBe('FRANCE');
+  });
+
+  it('2단계 이상·연속 도발·독일과 동맹·국제은행 관리 중에는 도발할 수 없다', () => {
+    const no = (s: GameState) => expect(reduce(s, { type: 'PROVOKE' })).toBe(s);
+    no(at(2, 2));
+    const again = at(2); getPlayer(again, 'GERMANY').lastProvoked = 'FRANCE'; no(again);
+    const ally = at(2); (ally.pending as { allied: boolean }).allied = true; no(ally);
+    const debt = at(2); getPlayer(debt, 'GERMANY').receivership = true; no(debt);
+  });
+
+  it('전환은 한 번만 기록으로 알리고, 시간 초과면 거부로 처리', () => {
+    let s = at(2);
+    expect(timeoutAction(act(s, { type: 'PROVOKE' }))).toEqual({ type: 'RESPOND_PROVOKE', concede: false });
+    for (let k = 0; k < 2; k++) { s.pending = { type: 'BUY', colonyId: 'algeria' }; s = act(s, { type: 'SKIP' }); }
+    expect(s.log.filter((l) => l.text.includes('전환'))).toHaveLength(1);
+  });
+});

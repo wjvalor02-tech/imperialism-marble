@@ -41,6 +41,13 @@ export const RULES = {
   skillUkMoveChoices: 1,       // 스킬을 켜면 영국의 이동 선택권은 3 → 1장 (2장이면 영국 1위 32%로 치우침 — simulate-skills.ts)
   skillFranceDiscount: 0.5,    // 프랑스 자본 수출: 식민화 1단계 비용 할인
   skillGermanyDiscount: 0.3,   // 독일 세계 정책: 주인 없는 땅 확보 가격 할인
+  // 독일 세계 정책은 빈 땅이 skillGermanyEmptyMax곳 이하로 남으면 '도발'로 자동 전환 (조정 13)
+  skillGermanyEmptyMax: 2,
+  provokeMaxStage: 1,          // 도발 대상: 개발 0~1단계 식민지
+  provokeCompensation: 15,     // 상대가 타협하면 독일에 주는 보상금 (독일은 대금 면제)
+  provokeTollPenalty: 3,       // 대결에서 지면 무역대금 배수
+  provokeHomeBonus: 1,         // 지키는 쪽 눈에 항상 더하는 수
+  provokeAllyBonus: 1,         // 상대가 다른 나라와 동맹 중이면 상대 눈에 더하는 수
   skillUsaRefund: 0.5,         // 미국 달러 외교: 전액 낸 무역대금 중 국제은행이 돌려주는 비율
   decisionTimeSec: 60,         // 조정 11: 결정마다 제한시간(초). 지나면 기본 선택으로 자동 진행 (0 = 끔)
   // 승리 조건(확정): ① 한 나라만 남으면 즉시 승리
@@ -55,6 +62,13 @@ export const RULES = {
 // ── 국가 스킬 (조정 12) ── 효과 수치는 RULES.skill*
 export interface NationSkill { name: string; effect: string; history: string; reflect: string }
 const pctText = (x: number) => `${Math.round(x * 100)}%`;
+/** 독일 세계 정책의 후반 효과: 빈 땅이 거의 없어지면 다른 열강의 식민지를 두고 충돌한다 */
+export const GERMANY_PROVOKE: NationSkill = {
+  name: '세계 정책(도발)',
+  effect: `다른 나라의 개발 0~${RULES.provokeMaxStage}단계 식민지에 도착하면 도발할 수 있다. 상대가 타협하면 보상금 ${RULES.provokeCompensation}만원을 받고 대금을 내지 않는다. 거부하면 주사위 대결: 독일의 눈이 '상대 눈 + ${RULES.provokeHomeBonus} + 개발 단계'(상대가 다른 나라와 동맹 중이면 +${RULES.provokeAllyBonus})보다 크면 식민지를 빼앗고, 아니면 대금을 ${RULES.provokeTollPenalty}배로 낸다. 같은 나라를 연달아 도발할 수 없다.`,
+  history: '독일은 모로코를 두고 프랑스와 두 차례 충돌했다. 1차(1905) 때는 외교적으로 고립되었고, 2차(1911) 때는 프랑스의 모로코 지배를 인정하는 대신 프랑스령 콩고의 일부를 얻었다.',
+  reflect: '두 나라가 모로코를 두고 다툴 때, 모로코 사람들의 뜻은 누가 물었을까?',
+};
 export const NATION_SKILLS: Record<PlayerNation, NationSkill> = {
   UK: {
     name: '제해권',
@@ -70,7 +84,7 @@ export const NATION_SKILLS: Record<PlayerNation, NationSkill> = {
   },
   GERMANY: {
     name: '세계 정책',
-    effect: `주인 없는 땅을 ${pctText(RULES.skillGermanyDiscount)} 싸게 확보한다.`,
+    effect: `주인 없는 땅을 ${pctText(RULES.skillGermanyDiscount)} 싸게 확보한다. 빈 땅이 ${RULES.skillGermanyEmptyMax}곳 이하로 남으면 '도발'로 자동 전환된다.`,
     history: '빌헬름 2세는 뒤늦게 적극적인 해외 팽창에 나서며 영국·프랑스와 대립했다.',
     reflect: "'주인 없는 땅'이라 부른 곳에 살던 사람들은 어떻게 생각했을까?",
   },

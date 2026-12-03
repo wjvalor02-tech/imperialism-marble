@@ -41,6 +41,7 @@ export interface PlayerState {
   receivership?: boolean; // 국제은행 관리 중(채무국): 빚을 다 갚을 때까지 새 식민지 확보 불가
   moveChoicesLeft?: number; // 남은 이동 선택권
   skillCd?: number; // 국가 스킬을 다시 쓰기까지 남은 자기 차례 수 (0 = 준비됨)
+  lastProvoked?: PlayerId; // 독일: 마지막으로 도발한 나라 (연달아 도발 금지)
   skillUsed?: number; // 국가 스킬을 쓴 횟수 (첫 사용 때 성찰 문구)
   // 한 바퀴 결산용: 이번 바퀴 시작 때 돈, 이번 바퀴에 받은/낸 무역대금, 마지막 출발 통과 내역
   lapStart?: number;
@@ -100,6 +101,7 @@ export type Pending =
   | { type: 'KEY_CHOICE'; cardIds: [string, string] }
   | { type: 'QUIZ'; quizId: string }
   | { type: 'DEFENSE_PROMPT'; attacker: PlayerId; defender: PlayerId; colonyId: string }
+  | { type: 'PROVOKE_PROMPT'; attacker: PlayerId; defender: PlayerId; colonyId: string; toll: number } // 독일의 도발에 상대가 타협/거부
   | { type: 'ALLIANCE_PROMPT'; from: PlayerId; to: PlayerId }
   | { type: 'DEBT'; debtor: PlayerId; charges: Charge[]; then: Continuation }
   | { type: 'MOVE_CHOICE'; options: number[]; skillOptions?: number[] }; // skillOptions: 영국 제해권으로 갈 수 있는 칸 수
@@ -159,6 +161,7 @@ export interface GameState {
   timeUp: boolean;
   bankruptOrder: PlayerId[];
   bonusRoll?: boolean; // 이번 굴림이 더블 → 차례를 마치면 같은 나라가 한 번 더
+  provokeOn?: boolean; // 세계 정책이 '도발'로 전환됐다고 이미 알렸는지
   extraTurn?: boolean; // 지금 차례가 더블로 얻은 추가 굴림인지 (화면 안내용)
   ranking?: RankRow[];
   winner?: PlayerId;
@@ -179,6 +182,8 @@ export type Action =
   | { type: 'CHOOSE_KEY'; cardId: string }
   | { type: 'USE_KEY'; cardId: string; targetColonyId?: string; targetPlayer?: PlayerId }
   | { type: 'RESPOND_DEFENSE'; defend: boolean }
+  | { type: 'PROVOKE' } // 무역대금을 내는 대신 도발 (독일)
+  | { type: 'RESPOND_PROVOKE'; concede: boolean }
   | { type: 'RESPOND_ALLIANCE'; accept: boolean }
   | { type: 'SELL_FOR_DEBT'; colonyId: string }
   | { type: 'PAY_DEBT' }

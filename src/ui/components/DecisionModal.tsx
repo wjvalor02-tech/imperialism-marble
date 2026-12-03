@@ -1,6 +1,6 @@
-import { COLONIES, NATION_SKILLS, NATIONS, RULES, SPECIAL_TILES } from '../../data/gameData';
+import { COLONIES, NATIONS, RULES, SPECIAL_TILES } from '../../data/gameData';
 import { canApply } from '../../engine/reducer';
-import { currentPlayer, getPlayer, josa, keyById, keyTitle, nationName, skillBuyPrice, skillDevelopCost, skillReady, skillRefund, tileName, won } from '../../engine/selectors';
+import { canProvoke, currentPlayer, getPlayer, provokeDefense, provokePhase, skillInfo, josa, keyById, keyTitle, nationName, skillBuyPrice, skillDevelopCost, skillReady, skillRefund, tileName, won } from '../../engine/selectors';
 import type { GameState } from '../../engine/types';
 import { useState } from 'react';
 import { useGame } from '../../store/gameStore';
@@ -64,7 +64,7 @@ export default function DecisionModal({ game }: { game: GameState }) {
   }
 
   const skill = skillReady(game, p.id) ? p.id : null; // 지금 쓸 수 있는 국가 스킬의 나라
-  const skillName = `✨ ${NATION_SKILLS[p.id].name}`;
+  const skillName = `✨ ${skillInfo(game, p.id).name}`;
 
   switch (pd.type) {
     case 'BUY': {
@@ -82,7 +82,7 @@ export default function DecisionModal({ game }: { game: GameState }) {
             <button className="btn primary big" disabled={!ok} onClick={() => dispatch({ type: 'BUY_COLONY' })}>
               확보한다 <small>{won(col.price)}</small>
             </button>
-            {skill === 'GERMANY' && (
+            {skill === 'GERMANY' && !provokePhase(game) && (
               <button className="btn gold big" disabled={!canApply(game, { type: 'BUY_COLONY', skill: true })} onClick={() => dispatch({ type: 'BUY_COLONY', skill: true })}>
                 {skillName} <small>{won(skillBuyPrice(col.price))}에 확보</small>
               </button>
@@ -147,6 +147,11 @@ export default function DecisionModal({ game }: { game: GameState }) {
           {!isF && pd.baseAmount > COLONIES[pd.colonyId].stages[game.colonies[pd.colonyId].stage].toll && <p className="m-note">🗺 {nationName(pd.owner)}의 지역 독점 — 대륙 식민지의 과반을 가져 무역대금 {RULES.monopolyMultiplier}배</p>}
           <div className="btn-row">
             <button className="btn primary big" onClick={() => dispatch({ type: 'PAY_TOLL', useExempt: false })} autoFocus>지불</button>
+            {canProvoke(game) && (
+              <button className="btn gold big" onClick={() => dispatch({ type: 'PROVOKE' })}>
+                {skillName} <small>대금 대신 · 지면 {won(pd.amount * RULES.provokeTollPenalty)}</small>
+              </button>
+            )}
             {skill === 'USA' && (
               <button className="btn gold big" disabled={p.money < pd.amount} onClick={() => dispatch({ type: 'PAY_TOLL', useExempt: false, skill: true })}>
                 {skillName} <small>내고 {won(skillRefund(pd.amount))} 돌려받기</small>
@@ -249,6 +254,23 @@ export default function DecisionModal({ game }: { game: GameState }) {
             <div className="btn-row">
               <button className="btn primary big" disabled={d.money < cost} onClick={() => dispatch({ type: 'RESPOND_DEFENSE', defend: true })}>방어한다 <small>{won(cost)}</small></button>
               <button className="btn big" onClick={() => dispatch({ type: 'RESPOND_DEFENSE', defend: false })}>방어하지 않는다</button>
+            </div>
+          </RespondGate>
+        </Modal>
+      );
+    }
+    case 'PROVOKE_PROMPT': {
+      const d = getPlayer(game, pd.defender);
+      const plus = provokeDefense(game, pd.colonyId);
+      return (
+        <Modal decision label="도발에 응답" tone="bad">
+          <RespondGate key={game.logSeq} who={pd.defender} current={p.id}>
+            <h2 className="m-title">{josa(`${nationName(pd.attacker)}이(가) ${COLONIES[pd.colonyId].name}을(를) 두고 도발했습니다!`)}</h2>
+            <p className="m-line"><b>타협:</b> {won(RULES.provokeCompensation)}을 주고 식민지를 지킵니다. 무역대금은 받지 못합니다.</p>
+            <p className="m-line"><b>거부:</b> 주사위 대결입니다. {nationName(pd.attacker)}의 눈이 {josa(`${nationName(pd.defender)}의 눈${plus ? ` + ${plus}` : ''}`)}보다 크면 식민지를 빼앗기고, 아니면 대금 {won(pd.toll * RULES.provokeTollPenalty)}을 받습니다.</p>
+            <div className="btn-row">
+              <button className="btn primary big" disabled={d.money < RULES.provokeCompensation} onClick={() => dispatch({ type: 'RESPOND_PROVOKE', concede: true })}>타협한다 <small>−{won(RULES.provokeCompensation)}</small></button>
+              <button className="btn big" onClick={() => dispatch({ type: 'RESPOND_PROVOKE', concede: false })}>거부한다 <small>주사위 대결</small></button>
             </div>
           </RespondGate>
         </Modal>

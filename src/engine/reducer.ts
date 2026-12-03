@@ -1,10 +1,10 @@
-import { BOARD, COLONIES, NATION_SKILLS, RULES, SPECIAL_TILES } from '../data/gameData';
+import { BOARD, COLONIES, GERMANY_PROVOKE, RULES, SPECIAL_TILES } from '../data/gameData';
 import { QUIZZES } from '../data/quiz';
 import { addLog, declareBankrupt, transfer } from './money';
 import { randInt, shuffle } from './rng';
 import {
   assetRow, colonyToll, computeRanking, currentPlayer, getPlayer, investmentFor, isAllied, josa, keyById,
-  nationName, skillBuyPrice, skillDevelopCost, skillReady, skillRefund, tileName, won,
+  canProvoke, nationName, provokeDefense, provokePhase, skillBuyPrice, skillDevelopCost, skillInfo, skillReady, skillRefund, tileName, won,
 } from './selectors';
 import { emptyColony } from './setup';
 import type { Action, Charge, Continuation, GameState, Pending, PlayerId, PlayerState } from './types';
@@ -141,9 +141,10 @@ function apply(s: GameState, a: Action): boolean {
     case 'BUY_COLONY': {
       if (pd?.type !== 'BUY') return false;
       const col = COLONIES[pd.colonyId];
-      if (a.skill && (p.id !== 'GERMANY' || !skillReady(s, p.id))) return false;
+      if (a.skill && (p.id !== 'GERMANY' || !skillReady(s, p.id) || provokePhase(s))) return false;
       const price = a.skill ? skillBuyPrice(col.price) : col.price;
       if (p.money < price) return false;
+      const reflect = skillReflect(s, p); // 확보하면 빈 땅 수가 바뀌므로 먼저 구해 둔다
       const first = a.skill && spendSkill(s, p, `${col.name}을(를) ${won(col.price)} → ${won(price)}에 확보`);
       transfer(s, p.id, 'BANK', price, `${col.name} 확보`);
       const c = s.colonies[pd.colonyId];
@@ -155,7 +156,7 @@ function apply(s: GameState, a: Action): boolean {
       addLog(s, { kind: 'event', player: p.id, text: `🚩 ${nationName(p.id)}, ${col.name}을(를) 식민지로 확보` });
       notice(s, {
         tone: 'good', icon: '🚩', title: `${col.name} — ${nationName(p.id)}의 식민지가 되었습니다`,
-        lines: [`${won(price)}을 내고 ${col.name}을(를) 확보했습니다. 다른 나라가 이곳에 서면 무역대금 ${won(col.stages[0].toll)}을 받습니다.`, ...(first ? [skillReflect(p)] : [])],
+        lines: [`${won(price)}을 내고 ${col.name}을(를) 확보했습니다. 다른 나라가 이곳에 서면 무역대금 ${won(col.stages[0].toll)}을 받습니다.`, ...(first ? [reflect] : [])],
         note: `실제 역사에서의 지배국: ${col.historicalRuler}`, then: 'END_TURN',
       });
       return true;
@@ -177,7 +178,7 @@ function apply(s: GameState, a: Action): boolean {
       addLog(s, { kind: 'event', player: p.id, text: `🏗 ${col.name}: ${next.name} (무역대금 ${won(next.toll)})` });
       notice(s, {
         tone: 'good', icon: '🏗', title: `${col.name} — ${next.name}`,
-        lines: [`무역대금이 ${won(oldToll)} → ${won(next.toll)}(으)로 오릅니다.`, ...(first ? [skillReflect(p)] : [])], then: 'END_TURN',
+        lines: [`무역대금이 ${won(oldToll)} → ${won(next.toll)}(으)로 오릅니다.`, ...(first ? [skillReflect(s, p)] : [])], then: 'END_TURN',
       });
       return true;
     }
@@ -391,6 +392,50 @@ function apply(s: GameState, a: Action): boolean {
           then: 'RESUME',
         });
       } else conquer(s, pd.attacker, pd.colonyId, true);
+      return true;
+    }
+    // ── 독일 세계 정책(도발) ──────────────────
+    case 'PROVOKE': {
+      if (pd?.type !== 'PAY_TOLL' || !canProvoke(s)) return false;
+      spendSkill(s, p, `${nationName(pd.owner)}의 ${COLONIES[pd.colonyId].name}을(를) 두고 도발`);
+      s.pending = { type: 'PROVOKE_PROMPT', attacker: p.id, defender: pd.owner, colonyId: pd.colonyId, toll: pd.amount };
+      return true;
+    }
+    case 'RESPOND_PROVOKE': {
+      if (pd?.type !== 'PROVOKE_PROMPT') return false;
+      const g = getPlayer(s, pd.attacker);
+      const d = getPlayer(s, pd.defender);
+      const c = s.colonies[pd.colonyId];
+      const name = COLONIES[pd.colonyId].name;
+      if (a.concede && d.money < RULES.provokeCompensation) return false;
+      const note = g.lastProvoked ? undefined : `${GERMANY_PROVOKE.history} ${GERMANY_PROVOKE.reflect}`; // 첫 도발 때만
+      g.lastProvoked = d.id;
+      if (a.concede) {
+        transfer(s, d.id, g.id, RULES.provokeCompensation, `${name} 타협 보상금`);
+        addLog(s, { kind: 'event', player: d.id, text: `🤝 ${nationName(d.id)}, 보상금 ${won(RULES.provokeCompensation)}을 주고 ${name}을(를) 지킴` });
+        notice(s, { tone: 'info', icon: '🤝', title: `${name} — 타협`, note, then: 'END_TURN',
+          lines: [`${nationName(d.id)}이(가) ${won(RULES.provokeCompensation)}을 주고 식민지를 지켰습니다. ${nationName(g.id)}은(는) 무역대금을 내지 않습니다.`] });
+        return true;
+      }
+      const gd = randInt(s, 1, 6);
+      const dd = randInt(s, 1, 6);
+      const plus = provokeDefense(s, pd.colonyId);
+      const duel = `🎲 ${nationName(g.id)} ${gd} 대 ${nationName(d.id)} ${dd}${plus ? ` + ${plus} = ${dd + plus}` : ''}`;
+      if (gd > dd + plus) {
+        c.owner = g.id;
+        c.mortgage = 0;
+        c.lastDevelopedLap = g.lap;
+        if (!c.everOwned.includes(g.id)) c.everOwned.push(g.id);
+        addLog(s, { kind: 'event', player: g.id, text: `⚔ 도발 성공 (${gd} 대 ${dd + plus}): ${nationName(g.id)}이(가) ${nationName(d.id)}의 ${name}을(를) 빼앗음` });
+        notice(s, { tone: 'bad', icon: '⚔', title: `도발 성공 — ${name}`, note: note ?? '지배국이 바뀌어도 그 땅에 사는 사람들의 삶은 나아졌을까?', then: 'END_TURN',
+          lines: [duel, `${name}이(가) ${nationName(g.id)}의 식민지가 되었습니다. 개발 단계는 그대로입니다.`] });
+      } else {
+        const fine = pd.toll * RULES.provokeTollPenalty;
+        addLog(s, { kind: 'event', player: g.id, text: `🚫 도발 실패 (${gd} 대 ${dd + plus}): ${nationName(g.id)}, 외교적으로 고립 — 무역대금 ${won(fine)}` });
+        notice(s, { tone: 'bad', icon: '🚫', title: '도발 실패 — 외교적 고립', note, then: 'END_TURN',
+          lines: [duel, `${nationName(g.id)}은(는) 무역대금을 ${RULES.provokeTollPenalty}배인 ${won(fine)}으로 냅니다.`],
+          charges: [{ to: d.id, amount: fine, colonyId: pd.colonyId, reason: `${name} 무역대금 (도발 실패 ${RULES.provokeTollPenalty}배)` }] });
+      }
       return true;
     }
     case 'RESPOND_ALLIANCE': {
@@ -709,12 +754,12 @@ function spendSkill(s: GameState, p: PlayerState, what: string): boolean {
   const first = !p.skillUsed;
   p.skillUsed = (p.skillUsed ?? 0) + 1;
   p.skillCd = RULES.skillCooldown;
-  addLog(s, { kind: 'event', player: p.id, text: `✨ ${nationName(p.id)} 「${NATION_SKILLS[p.id].name}」: ${what}` });
+  addLog(s, { kind: 'event', player: p.id, text: `✨ ${nationName(p.id)} 「${skillInfo(s, p.id).name}」: ${what}` });
   return first;
 }
-const skillReflect = (p: PlayerState) => `✨ ${NATION_SKILLS[p.id].name} — ${NATION_SKILLS[p.id].reflect}`;
+const skillReflect = (s: GameState, p: PlayerState) => `✨ ${skillInfo(s, p.id).name} — ${skillInfo(s, p.id).reflect}`;
 function skillNotice(s: GameState, p: PlayerState, then: Continuation) {
-  const k = NATION_SKILLS[p.id];
+  const k = skillInfo(s, p.id);
   notice(s, { tone: 'reflect', icon: '✨', title: `${nationName(p.id)} — ${k.name}`, lines: [k.history], note: k.reflect, then });
 }
 
@@ -890,6 +935,11 @@ function applyDrawn(s: GameState, id: string) {
 
 function endTurn(s: GameState) {
   s.pending = null;
+  // 빈 땅이 거의 없어지면 독일의 세계 정책이 '도발'로 바뀐다 (처음 한 번 알림)
+  if (!s.provokeOn && s.settings.nationSkills && provokePhase(s) && s.players.some((x) => x.id === 'GERMANY' && !x.bankrupt)) {
+    s.provokeOn = true;
+    addLog(s, { kind: 'event', player: 'GERMANY', text: `⚠ 빈 땅이 ${RULES.skillGermanyEmptyMax}곳 이하 — 독일의 세계 정책이 '도발'로 전환` });
+  }
   const ended = s.alliances.filter((al) => getPlayer(s, al.a).lap >= al.endLap);
   for (const al of ended) addLog(s, { kind: 'key', text: `🤝 ${nationName(al.a)}–${nationName(al.b)} 동맹 기간 종료` });
   s.alliances = s.alliances.filter((al) => !ended.includes(al));

@@ -17,6 +17,7 @@ console.log(`1위 비율 표준오차 약 ±${(Math.sqrt(0.1875 / GAMES) * 100).
 for (const turns of (process.env.TURNS ?? '72,120').split(',').map(Number)) {
   for (const nationSkills of (process.env.ONLY_ON ? [true] : [false, true])) {
     const win: Record<string, number> = {}, used: Record<string, number> = {}, score: Record<string, number> = {};
+    const duel = { 도발: 0, 타협: 0, 성공: 0, 실패: 0, 전환차례: 0 };
     for (let g = 0; g < GAMES; g++) {
       let seed = g * 7919 + 13;
       const r = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
@@ -25,6 +26,9 @@ for (const turns of (process.env.TURNS ?? '72,120').split(',').map(Number)) {
       while (s.phase === 'PLAYING' && s.turn <= turns) {
         const n = reduce(s, chooseAiAction(s, actorOf(s), r));
         if (n === s || guard++ > 40000) throw new Error(`stuck: ${s.pending?.type}`);
+        if (n.pending?.type === 'PROVOKE_PROMPT' && s.pending?.type !== 'PROVOKE_PROMPT') duel.도발++;
+        if (s.pending?.type === 'PROVOKE_PROMPT' && n.pending?.type === 'NOTICE') duel[n.pending.icon === '🤝' ? '타협' : n.pending.icon === '⚔' ? '성공' : '실패']++;
+        if (n.provokeOn && !s.provokeOn) duel.전환차례 += s.turn;
         s = n;
       }
       const rank = computeRanking(s);
@@ -33,6 +37,6 @@ for (const turns of (process.env.TURNS ?? '72,120').split(',').map(Number)) {
       for (const p of s.players) used[p.id] = (used[p.id] ?? 0) + (p.skillUsed ?? 0);
     }
     const row = (f: (id: PlayerId) => string) => ALL.map(f).join('·');
-    console.log(`${turns}차례 스킬 ${nationSkills ? '켬' : '끔'} | 1위% 영·프·독·미 ${row((i) => ((win[i] ?? 0) / GAMES * 100).toFixed(1))} | 평균 점수 ${row((i) => (score[i] / GAMES).toFixed(1))} | 판당 사용 ${row((i) => (used[i] / GAMES).toFixed(1))}`);
+    console.log(`${turns}차례 스킬 ${nationSkills ? '켬' : '끔'} | 1위% 영·프·독·미 ${row((i) => ((win[i] ?? 0) / GAMES * 100).toFixed(1))} | 평균 점수 ${row((i) => (score[i] / GAMES).toFixed(1))} | 판당 사용 ${row((i) => (used[i] / GAMES).toFixed(1))} | 판당 ${Object.entries(duel).map(([k, v]) => `${k} ${(v / GAMES).toFixed(2)}`).join(' ')}`);
   }
 }

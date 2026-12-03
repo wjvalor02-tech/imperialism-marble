@@ -1,8 +1,8 @@
 // AI 플레이어: 지금 상태에서 AI 나라가 낼 액션을 고른다 (순수 함수, rand만 주입).
-import { BOARD, COLONIES, SPECIAL_TILES } from '../data/gameData';
+import { BOARD, COLONIES, earnsHistoryBonus, RULES, SPECIAL_TILES } from '../data/gameData';
 import { QUIZZES } from '../data/quiz';
 import { canApply, redeemCost } from './reducer';
-import { colonyToll, getPlayer, isAllied, keyById, ownedColonies, skillBuyPrice, skillDevelopCost, skillReady } from './selectors';
+import { canProvoke, colonyToll, getPlayer, provokeDefense, provokePhase, isAllied, keyById, ownedColonies, skillBuyPrice, skillDevelopCost, skillReady } from './selectors';
 import type { Action, GameState, PlayerId } from './types';
 
 const RESERVE = 60; // 무역대금·통행료에 대비해 남겨 두는 돈
@@ -50,7 +50,7 @@ export function chooseAiAction(s: GameState, me: PlayerId, rand: () => number = 
     case 'BUY': {
       const price = COLONIES[pd.colonyId].price;
       // 세계 정책: 할인이 쓸 만하거나(30만원 이상 땅), 할인받아야 살 수 있을 때
-      const skill = me === 'GERMANY' && skillReady(s, me) && (price >= 30 || p.money - price < RESERVE);
+      const skill = me === 'GERMANY' && skillReady(s, me) && !provokePhase(s) && (price >= 30 || p.money - price < RESERVE);
       return p.money - (skill ? skillBuyPrice(price) : price) >= RESERVE ? { type: 'BUY_COLONY', skill } : { type: 'SKIP' };
     }
     case 'DEVELOP': {
@@ -73,6 +73,11 @@ export function chooseAiAction(s: GameState, me: PlayerId, rand: () => number = 
       return { type: 'DEVELOP_MANY', colonyIds: picked, skill };
     }
     case 'PAY_TOLL': {
+      if (canProvoke(s)) {
+        const w = provokeChance(s, pd.colonyId);
+        // 상대가 거부해도 그냥 내는 것보다 나을 때 (지면 2배를 낼 돈도 있어야)
+        if (p.money >= pd.amount * RULES.provokeTollPenalty && w * worthTo(s, me, pd.colonyId) - (1 - w) * pd.amount * RULES.provokeTollPenalty > -pd.amount) return { type: 'PROVOKE' };
+      }
       const useExempt = pd.amount >= 25 && canApply(s, { type: 'PAY_TOLL', useExempt: true });
       const skill = !useExempt && me === 'USA' && pd.amount >= 15 && p.money >= pd.amount && skillReady(s, me);
       return { type: 'PAY_TOLL', useExempt, skill };
@@ -92,6 +97,12 @@ export function chooseAiAction(s: GameState, me: PlayerId, rand: () => number = 
       const worth = s.colonies[pd.colonyId].invested >= 60 || s.colonies[pd.colonyId].stage >= 2;
       const ok = canApply(s, { type: 'RESPOND_DEFENSE', defend: true }) && p.money >= 200 + 30;
       return { type: 'RESPOND_DEFENSE', defend: worth && ok };
+    }
+    case 'PROVOKE_PROMPT': {
+      // 거부했을 때 기대값(식민지를 잃을 위험 대 2배 대금)이 보상금보다 나쁘면 타협
+      const w = provokeChance(s, pd.colonyId);
+      const refuse = -w * worthTo(s, me, pd.colonyId) + (1 - w) * pd.toll * RULES.provokeTollPenalty;
+      return { type: 'RESPOND_PROVOKE', concede: refuse < -RULES.provokeCompensation && p.money >= RULES.provokeCompensation };
     }
     case 'ALLIANCE_PROMPT': {
       // 상대가 식민지를 나보다 많이 가졌으면 수락 (내가 이득)
@@ -142,6 +153,7 @@ export function timeoutAction(s: GameState): Action {
     case 'QUIZ': return { type: 'ANSWER_QUIZ', answer: false };
     case 'KEY_CHOICE': return { type: 'CHOOSE_KEY', cardId: pd.cardIds[0] };
     case 'DEFENSE_PROMPT': return { type: 'RESPOND_DEFENSE', defend: false };
+    case 'PROVOKE_PROMPT': return { type: 'RESPOND_PROVOKE', concede: false };
     case 'ALLIANCE_PROMPT': return { type: 'RESPOND_ALLIANCE', accept: false };
     case 'DEBT': return chooseAiAction(s, pd.debtor);
     default: return { type: 'ACK' };
@@ -175,6 +187,19 @@ function bestMove(s: GameState, me: PlayerId, options: number[], skillOptions: n
   const navy = [...skillOptions].sort((a, b) => value(b) - value(a))[0];
   if (navy !== undefined && value(navy) - value(sum) >= 15 && value(navy) >= value(pick)) return { type: 'MOVE_CHOOSE', steps: navy, skill: true };
   return { type: 'MOVE_CHOOSE', steps: pick };
+}
+/** 도발 대결에서 독일이 이길 확률 */
+function provokeChance(s: GameState, colonyId: string): number {
+  const plus = provokeDefense(s, colonyId);
+  let win = 0;
+  for (let g = 1; g <= 6; g++) for (let d = 1; d <= 6; d++) if (g > d + plus) win++;
+  return win / 36;
+}
+/** AI가 보는 식민지의 값어치(만원): 투자액 + 점수 1점당 20 */
+function worthTo(s: GameState, id: PlayerId, colonyId: string): number {
+  const c = s.colonies[colonyId];
+  const bonus = s.settings.historyBonus && earnsHistoryBonus(id, colonyId) ? (id === 'UK' || id === 'FRANCE' ? RULES.historyBonus.own : RULES.historyBonus.block) : 0;
+  return c.invested + 20 * (1 + c.stage + bonus);
 }
 const enemyColonies = (s: GameState, me: PlayerId) =>
   Object.keys(s.colonies).filter((c) => s.colonies[c].owner && s.colonies[c].owner !== me);
