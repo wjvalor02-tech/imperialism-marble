@@ -1,6 +1,6 @@
-import { COLONIES, NATIONS, RULES, SPECIAL_TILES } from '../../data/gameData';
+import { COLONIES, NATION_SKILLS, NATIONS, RULES, SPECIAL_TILES } from '../../data/gameData';
 import { canApply } from '../../engine/reducer';
-import { currentPlayer, getPlayer, josa, keyById, keyTitle, nationName, tileName, won } from '../../engine/selectors';
+import { currentPlayer, getPlayer, josa, keyById, keyTitle, nationName, skillBuyPrice, skillDevelopCost, skillReady, skillRefund, tileName, won } from '../../engine/selectors';
 import type { GameState } from '../../engine/types';
 import { useState } from 'react';
 import { useGame } from '../../store/gameStore';
@@ -63,6 +63,9 @@ export default function DecisionModal({ game }: { game: GameState }) {
     );
   }
 
+  const skill = skillReady(game, p.id) ? p.id : null; // 지금 쓸 수 있는 국가 스킬의 나라
+  const skillName = `✨ ${NATION_SKILLS[p.id].name}`;
+
   switch (pd.type) {
     case 'BUY': {
       const first = intro(pd.colonyId, 'buy');
@@ -79,6 +82,11 @@ export default function DecisionModal({ game }: { game: GameState }) {
             <button className="btn primary big" disabled={!ok} onClick={() => dispatch({ type: 'BUY_COLONY' })}>
               확보한다 <small>{won(col.price)}</small>
             </button>
+            {skill === 'GERMANY' && (
+              <button className="btn gold big" disabled={!canApply(game, { type: 'BUY_COLONY', skill: true })} onClick={() => dispatch({ type: 'BUY_COLONY', skill: true })}>
+                {skillName} <small>{won(skillBuyPrice(col.price))}에 확보</small>
+              </button>
+            )}
             <button className="btn big" onClick={() => dispatch({ type: 'SKIP' })}>넘어간다</button>
           </div>
           {!ok && <p className="m-warn">자금이 부족합니다 (보유 {won(p.money)})</p>}
@@ -104,6 +112,11 @@ export default function DecisionModal({ game }: { game: GameState }) {
             <button className="btn primary big" disabled={!ok} onClick={() => dispatch({ type: 'DEVELOP_COLONY' })}>
               개발한다 <small>{won(next.cost)}</small>
             </button>
+            {skill === 'FRANCE' && (
+              <button className="btn gold big" disabled={!canApply(game, { type: 'DEVELOP_COLONY', skill: true })} onClick={() => dispatch({ type: 'DEVELOP_COLONY', skill: true })}>
+                {skillName} <small>{won(skillDevelopCost(next.cost))}에 개발</small>
+              </button>
+            )}
             <button className="btn big" onClick={() => dispatch({ type: 'SKIP' })}>넘어간다</button>
           </div>
           {!ok && <p className="m-warn">자금이 부족합니다 (보유 {won(p.money)})</p>}
@@ -134,6 +147,11 @@ export default function DecisionModal({ game }: { game: GameState }) {
           {!isF && pd.baseAmount > COLONIES[pd.colonyId].stages[game.colonies[pd.colonyId].stage].toll && <p className="m-note">🗺 {nationName(pd.owner)}의 지역 독점 — 대륙 식민지의 과반을 가져 무역대금 {RULES.monopolyMultiplier}배</p>}
           <div className="btn-row">
             <button className="btn primary big" onClick={() => dispatch({ type: 'PAY_TOLL', useExempt: false })} autoFocus>지불</button>
+            {skill === 'USA' && (
+              <button className="btn gold big" disabled={p.money < pd.amount} onClick={() => dispatch({ type: 'PAY_TOLL', useExempt: false, skill: true })}>
+                {skillName} <small>내고 {won(skillRefund(pd.amount))} 돌려받기</small>
+              </button>
+            )}
             {canExempt && <button className="btn gold big" onClick={() => dispatch({ type: 'PAY_TOLL', useExempt: true })}>면제권 사용</button>}
           </div>
         </Modal>
@@ -253,7 +271,7 @@ export default function DecisionModal({ game }: { game: GameState }) {
       return (
         <Modal decision label="이동 고르기" tone="info" wide>
           {who}
-          <MoveChoiceView game={game} options={pd.options} />
+          <MoveChoiceView game={game} options={pd.options} skillOptions={pd.skillOptions} />
         </Modal>
       );
     case 'DEBT':

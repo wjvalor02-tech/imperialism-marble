@@ -20,6 +20,7 @@ export interface Settings {
   diceChoice: boolean; // 주사위 2개: 합계 또는 한 개만큼 이동할지 고름
   lapSummary: boolean; // 출발을 지날 때 한 바퀴 결산 창
   historyBonus: boolean; // 역사 보너스 점수 사용
+  nationSkills: boolean; // 국가 스킬 사용
   decisionTimeSec: number; // 결정 제한시간(초), 0 = 끔
   moveChoices: number; // 나라마다 '주사위 하나만큼 이동'을 쓸 수 있는 횟수 (이동 선택권)
   noBankruptcy: boolean; // 파산 대신 국제은행 관리(채무국)로 계속 참여
@@ -39,6 +40,8 @@ export interface PlayerState {
   tollPaid: number;
   receivership?: boolean; // 국제은행 관리 중(채무국): 빚을 다 갚을 때까지 새 식민지 확보 불가
   moveChoicesLeft?: number; // 남은 이동 선택권
+  skillCd?: number; // 국가 스킬을 다시 쓰기까지 남은 자기 차례 수 (0 = 준비됨)
+  skillUsed?: number; // 국가 스킬을 쓴 횟수 (첫 사용 때 성찰 문구)
   // 한 바퀴 결산용: 이번 바퀴 시작 때 돈, 이번 바퀴에 받은/낸 무역대금, 마지막 출발 통과 내역
   lapStart?: number;
   lapTollIn?: number;
@@ -71,7 +74,7 @@ export interface Charge {
 }
 
 /** 결정이 끝난 뒤 이어서 할 일 */
-export type Continuation = 'END_TURN' | 'RESOLVE_TILE' | 'SIAM_JUMP' | 'RESUME' | 'START_DEV' | 'DRAW_KEY' | 'LAP_SUMMARY';
+export type Continuation = 'END_TURN' | 'RESOLVE_TILE' | 'SIAM_JUMP' | 'RESUME' | 'START_DEV' | 'DRAW_KEY' | 'LAP_SUMMARY' | 'SKILL_NOTE';
 
 export type NoticeTone = 'info' | 'good' | 'bad' | 'history' | 'reflect';
 
@@ -99,7 +102,8 @@ export type Pending =
   | { type: 'DEFENSE_PROMPT'; attacker: PlayerId; defender: PlayerId; colonyId: string }
   | { type: 'ALLIANCE_PROMPT'; from: PlayerId; to: PlayerId }
   | { type: 'DEBT'; debtor: PlayerId; charges: Charge[]; then: Continuation }
-  | { type: 'MOVE_CHOICE'; options: number[] }; // 주사위 고르기: 이동할 칸 수 후보
+  | { type: 'MOVE_CHOICE'; options: number[]; skillOptions?: number[] }; // skillOptions: 영국 제해권으로 갈 수 있는 칸 수
+  // ↑ 주사위 고르기: 이동할 칸 수 후보
 
 export type Phase = 'SETUP' | 'PLAYING' | 'GAME_OVER' | 'REFLECTION';
 
@@ -163,12 +167,13 @@ export interface GameState {
 
 export type Action =
   | { type: 'ROLL_DICE' }
-  | { type: 'BUY_COLONY' }
-  | { type: 'DEVELOP_COLONY' }
-  | { type: 'DEVELOP_MANY'; colonyIds: string[] } // 출발 통과 시 일괄 개발 (빈 배열 = 개발 안 함)
+  // skill: 국가 스킬을 함께 씀 (확보=독일, 개발=프랑스, 지불=미국, 이동=영국)
+  | { type: 'BUY_COLONY'; skill?: boolean }
+  | { type: 'DEVELOP_COLONY'; skill?: boolean }
+  | { type: 'DEVELOP_MANY'; colonyIds: string[]; skill?: boolean } // 출발 통과 시 일괄 개발 (빈 배열 = 개발 안 함)
   | { type: 'SKIP' }
   | { type: 'ACK' }
-  | { type: 'PAY_TOLL'; useExempt: boolean }
+  | { type: 'PAY_TOLL'; useExempt: boolean; skill?: boolean }
   | { type: 'FASHODA'; accept: boolean }
   | { type: 'ANSWER_QUIZ'; answer: boolean }
   | { type: 'CHOOSE_KEY'; cardId: string }
@@ -181,7 +186,7 @@ export type Action =
   | { type: 'RECEIVERSHIP' } // 파산 대신 국제은행 관리: 모자란 돈을 빌려 내고 계속 참여
   | { type: 'MORTGAGE'; colonyId: string }
   | { type: 'REDEEM'; colonyId: string }
-  | { type: 'MOVE_CHOOSE'; steps: number }
+  | { type: 'MOVE_CHOOSE'; steps: number; skill?: boolean }
   | { type: 'LIBERIA_WAIT' }
   | { type: 'TIME_UP' }
   | { type: 'GO_REFLECTION' }

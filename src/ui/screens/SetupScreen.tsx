@@ -25,11 +25,12 @@ export default function SetupScreen({ mode, onBack }: { mode: GameMode; onBack: 
   const [diceChoice, setDiceChoice] = useState(true);
   const [noBankruptcy, setNoBankruptcy] = useState(true);
   const [historyBonus, setHistoryBonus] = useState(true);
+  const [nationSkills, setNationSkills] = useState(true);
   const [decisionSec, setDecisionSec] = useState(RULES.decisionTimeSec);
   const toggle = (id: PlayerNation) =>
     setNations((ns) => (ns.includes(id) ? ns.filter((x) => x !== id) : ALL.filter((x) => ns.includes(x) || x === id)));
 
-  const settings: Partial<Settings> = { startingMoney: money, timeLimitMinutes: Math.max(0, minutes), quizEnabled: quiz, developOnPassStart: passDev, diceCount: dice, randomOrder, doubleRollAgain: doubleAgain, diceChoice, noBankruptcy, historyBonus, decisionTimeSec: Math.max(0, decisionSec) };
+  const settings: Partial<Settings> = { startingMoney: money, timeLimitMinutes: Math.max(0, minutes), quizEnabled: quiz, developOnPassStart: passDev, diceCount: dice, randomOrder, doubleRollAgain: doubleAgain, diceChoice, noBankruptcy, historyBonus, nationSkills, decisionTimeSec: Math.max(0, decisionSec) };
   const start = () => {
     if (mode === 'single') newGame(ALL, settings, pin, { mode: 'single', me, ai: ALL.filter((x) => x !== me) });
     else if (mode === 'hotseat') newGame(nations, settings, pin, { mode: 'hotseat', ai: [] });
@@ -128,6 +129,10 @@ export default function SetupScreen({ mode, onBack }: { mode: GameMode; onBack: 
           <label className="field check">
             <input type="checkbox" checked={historyBonus} onChange={(e) => setHistoryBonus(e.target.checked)} />
             역사 보너스 점수 <small>영·프 실제 식민지 +2 / 독·미 저지 +1</small>
+          </label>
+          <label className="field check">
+            <input type="checkbox" checked={nationSkills} onChange={(e) => setNationSkills(e.target.checked)} />
+            국가 스킬 <small>나라마다 1개 · 한 바퀴 뒤부터 · 쿨타임 {RULES.skillCooldown}차례</small>
           </label>
         </div>
 

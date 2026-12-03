@@ -59,6 +59,16 @@ export function tileName(index: number): string {
   return SPECIAL_TILES[t.kind].name;
 }
 
+/** 국가 스킬을 지금 쓸 수 있는지 (한 바퀴를 돈 뒤 + 쿨타임이 끝났을 때) */
+export function skillReady(s: GameState, id: PlayerId): boolean {
+  const p = getPlayer(s, id);
+  return !!s.settings.nationSkills && !p.bankrupt && p.lap >= RULES.skillFromLap && !p.skillCd;
+}
+/** 스킬을 쓴 확보·개발 비용 (독일: 확보, 프랑스: 개발). 올림 */
+export const skillBuyPrice = (price: number) => Math.ceil(price * (1 - RULES.skillGermanyDiscount));
+export const skillDevelopCost = (cost: number) => Math.ceil(cost * (1 - RULES.skillFranceDiscount));
+export const skillRefund = (toll: number) => Math.floor(toll * RULES.skillUsaRefund);
+
 /** 지역 독점에 필요한 식민지 수: 그 대륙 식민지의 과반 (아프리카 9곳 → 5, 아시아·오세아니아 5곳 → 3) */
 export const monopolyNeed = (region: string) => Math.floor(Object.values(COLONIES).filter((c) => c.region === region).length / 2) + 1;
 /** 한 대륙 식민지의 과반을 가졌는지 (지역 독점 — 대륙마다 한 나라만 가능) */

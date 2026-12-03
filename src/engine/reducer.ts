@@ -1,10 +1,10 @@
-import { BOARD, COLONIES, RULES, SPECIAL_TILES } from '../data/gameData';
+import { BOARD, COLONIES, NATION_SKILLS, RULES, SPECIAL_TILES } from '../data/gameData';
 import { QUIZZES } from '../data/quiz';
 import { addLog, declareBankrupt, transfer } from './money';
 import { randInt, shuffle } from './rng';
 import {
   assetRow, colonyToll, computeRanking, currentPlayer, getPlayer, investmentFor, isAllied, josa, keyById,
-  nationName, tileName, won,
+  nationName, skillBuyPrice, skillDevelopCost, skillReady, skillRefund, tileName, won,
 } from './selectors';
 import { emptyColony } from './setup';
 import type { Action, Charge, Continuation, GameState, Pending, PlayerId, PlayerState } from './types';
@@ -63,12 +63,15 @@ function apply(s: GameState, a: Action): boolean {
         addLog(s, { kind: 'event', player: p.id, text: `🎉 ${nationName(p.id)} 더블(${dice.join('+')})! 라이베리아 탈출 → ${steps}칸` });
       } else {
         s.bonusRoll = double && s.settings.doubleRollAgain;
-        if (s.settings.diceChoice && dice.length >= 2 && (p.moveChoicesLeft ?? s.settings.moveChoices ?? 0) > 0) {
+        const canSingle = s.settings.diceChoice && dice.length >= 2 && (p.moveChoicesLeft ?? s.settings.moveChoices ?? 0) > 0;
+        const navy = p.id === 'UK' && skillReady(s, p.id);
+        if (canSingle || navy) {
           // 주사위 고르기: 합계 또는 한 개만큼 — 먼저 굴림만 보여 주고 이동할 칸을 고르게 한다
           s.rollSeq = (s.rollSeq ?? 0) + 1;
-          const options = [...new Set([steps, ...dice])].sort((x, y) => y - x);
+          const options = canSingle ? [...new Set([steps, ...dice])].sort((x, y) => y - x) : [steps];
           addLog(s, { kind: 'event', player: p.id, text: `🎲 ${nationName(p.id)} 주사위 ${dice.join('+')}${s.bonusRoll ? ' (더블! 한 번 더)' : ''}` });
-          s.pending = { type: 'MOVE_CHOICE', options };
+          const shift = [steps + RULES.skillUkShift, steps - RULES.skillUkShift].filter((x) => x > 0);
+          s.pending = { type: 'MOVE_CHOICE', options, ...(navy ? { skillOptions: shift } : {}) };
           return true;
         }
         addLog(s, { kind: 'event', player: p.id, text: `🎲 ${nationName(p.id)} 주사위 ${dice.join('+')} → ${steps}칸${s.bonusRoll ? ' (더블! 한 번 더)' : ''}` });
@@ -78,7 +81,16 @@ function apply(s: GameState, a: Action): boolean {
       return true;
     }
     case 'MOVE_CHOOSE': {
-      if (pd?.type !== 'MOVE_CHOICE' || !pd.options.includes(a.steps)) return false;
+      if (pd?.type !== 'MOVE_CHOICE') return false;
+      if (a.skill) {
+        if (p.id !== 'UK' || !skillReady(s, p.id) || !pd.skillOptions?.includes(a.steps)) return false;
+        s.pending = null;
+        const first = spendSkill(s, p, `합계 ${s.lastRoll.reduce((x, y) => x + y, 0)}칸 대신 ${a.steps}칸 이동`);
+        const moved = moveSteps(s, p, a.steps, 'walk');
+        processCharges(s, p.id, moved, first ? 'SKILL_NOTE' : afterMove(s));
+        return true;
+      }
+      if (!pd.options.includes(a.steps)) return false;
       const sumSteps = s.lastRoll.reduce((x, y) => x + y, 0);
       const single = a.steps !== sumSteps;
       if (single) {
@@ -129,18 +141,21 @@ function apply(s: GameState, a: Action): boolean {
     case 'BUY_COLONY': {
       if (pd?.type !== 'BUY') return false;
       const col = COLONIES[pd.colonyId];
-      if (p.money < col.price) return false;
-      transfer(s, p.id, 'BANK', col.price, `${col.name} 확보`);
+      if (a.skill && (p.id !== 'GERMANY' || !skillReady(s, p.id))) return false;
+      const price = a.skill ? skillBuyPrice(col.price) : col.price;
+      if (p.money < price) return false;
+      const first = a.skill && spendSkill(s, p, `${col.name}을(를) ${won(col.price)} → ${won(price)}에 확보`);
+      transfer(s, p.id, 'BANK', price, `${col.name} 확보`);
       const c = s.colonies[pd.colonyId];
       c.owner = p.id;
       c.stage = 0;
-      c.invested = col.price;
+      c.invested = price;
       c.lastDevelopedLap = p.lap;
       if (!c.everOwned.includes(p.id)) c.everOwned.push(p.id);
       addLog(s, { kind: 'event', player: p.id, text: `🚩 ${nationName(p.id)}, ${col.name}을(를) 식민지로 확보` });
       notice(s, {
         tone: 'good', icon: '🚩', title: `${col.name} — ${nationName(p.id)}의 식민지가 되었습니다`,
-        lines: [`${won(col.price)}을 내고 ${col.name}을(를) 확보했습니다. 다른 나라가 이곳에 서면 무역대금 ${won(col.stages[0].toll)}을 받습니다.`],
+        lines: [`${won(price)}을 내고 ${col.name}을(를) 확보했습니다. 다른 나라가 이곳에 서면 무역대금 ${won(col.stages[0].toll)}을 받습니다.`, ...(first ? [skillReflect(p)] : [])],
         note: `실제 역사에서의 지배국: ${col.historicalRuler}`, then: 'END_TURN',
       });
       return true;
@@ -150,16 +165,19 @@ function apply(s: GameState, a: Action): boolean {
       const col = COLONIES[pd.colonyId];
       const c = s.colonies[pd.colonyId];
       const next = col.stages[c.stage + 1];
-      if (!next || p.money < next.cost) return false;
+      if (!next || (a.skill && (p.id !== 'FRANCE' || !skillReady(s, p.id)))) return false;
+      const cost = a.skill ? skillDevelopCost(next.cost) : next.cost;
+      if (p.money < cost) return false;
       const oldToll = col.stages[c.stage].toll;
-      transfer(s, p.id, 'BANK', next.cost, `${col.name} ${next.name}`);
+      const first = a.skill && spendSkill(s, p, `${col.name} ${next.name} 비용 ${won(next.cost)} → ${won(cost)}`);
+      transfer(s, p.id, 'BANK', cost, `${col.name} ${next.name}`);
       c.stage += 1;
-      c.invested += next.cost;
+      c.invested += cost;
       c.lastDevelopedLap = p.lap;
       addLog(s, { kind: 'event', player: p.id, text: `🏗 ${col.name}: ${next.name} (무역대금 ${won(next.toll)})` });
       notice(s, {
         tone: 'good', icon: '🏗', title: `${col.name} — ${next.name}`,
-        lines: [`무역대금이 ${won(oldToll)} → ${won(next.toll)}(으)로 오릅니다.`], then: 'END_TURN',
+        lines: [`무역대금이 ${won(oldToll)} → ${won(next.toll)}(으)로 오릅니다.`, ...(first ? [skillReflect(p)] : [])], then: 'END_TURN',
       });
       return true;
     }
@@ -169,19 +187,27 @@ function apply(s: GameState, a: Action): boolean {
       if (ids.some((id) => !pd.colonyIds.includes(id))) return false;
       const lim = s.settings.startDevelopLimit ?? 0;
       if (lim > 0 && ids.length > lim) return false;
-      const cost = ids.reduce((sum, id) => sum + COLONIES[id].stages[s.colonies[id].stage + 1].cost, 0);
-      if (cost > p.money) return false;
+      // 자본 수출은 식민화 '1단계'에만: 한 곳만 고른 경우
+      if (a.skill && (p.id !== 'FRANCE' || !skillReady(s, p.id) || ids.length !== 1)) return false;
+      const costOf = (id: string) => {
+        const full = COLONIES[id].stages[s.colonies[id].stage + 1].cost;
+        return a.skill ? skillDevelopCost(full) : full;
+      };
+      if (ids.reduce((sum, id) => sum + costOf(id), 0) > p.money) return false;
+      const first = a.skill && spendSkill(s, p, `${COLONIES[ids[0]].name} 식민화 비용을 ${won(costOf(ids[0]))}(으)로 줄임`);
       for (const id of ids) {
         const col = COLONIES[id];
         const c = s.colonies[id];
         const next = col.stages[c.stage + 1];
-        transfer(s, p.id, 'BANK', next.cost, `${col.name} ${next.name}`);
+        const cost = costOf(id);
+        transfer(s, p.id, 'BANK', cost, `${col.name} ${next.name}`);
         c.stage += 1;
-        c.invested += next.cost;
+        c.invested += cost;
         // 출발 통과 개발은 도착 개발과 별개: 이번 바퀴에 그 식민지에 도착하면 또 개발할 수 있다 (선생님 결정)
         addLog(s, { kind: 'event', player: p.id, text: `🏗 ${col.name}: ${next.name} (무역대금 ${won(next.toll)})` });
       }
-      cont(s, pd.then);
+      if (first) skillNotice(s, p, pd.then);
+      else cont(s, pd.then);
       return true;
     }
     case 'SKIP': {
@@ -199,10 +225,22 @@ function apply(s: GameState, a: Action): boolean {
         cont(s, pd.then ?? 'END_TURN');
         return true;
       }
-      processCharges(s, p.id, [{
+      const charges: Charge[] = [{
         to: pd.owner, amount: pd.amount, colonyId: pd.colonyId,
         reason: `${tileName(p.position)} 무역대금${pd.allied ? '(동맹 절반)' : ''}`,
-      }], pd.then ?? 'END_TURN');
+      }];
+      if (a.skill) {
+        // 달러 외교: 받는 나라는 전액을 받고, 국제은행이 일부를 투자 수익으로 돌려준다 (전액 낼 돈이 있어야 함)
+        if (p.id !== 'USA' || !skillReady(s, p.id) || p.money < pd.amount) return false;
+        const back = skillRefund(pd.amount);
+        const first = spendSkill(s, p, `무역대금 ${won(pd.amount)} 중 ${won(back)}을 투자 수익으로 돌려받음`);
+        applyCharges(s, p.id, charges);
+        transfer(s, 'BANK', p.id, back, '달러 외교 투자 수익');
+        if (first) skillNotice(s, p, pd.then ?? 'END_TURN');
+        else cont(s, pd.then ?? 'END_TURN');
+        return true;
+      }
+      processCharges(s, p.id, charges, pd.then ?? 'END_TURN');
       return true;
     }
     case 'FASHODA': {
@@ -290,7 +328,7 @@ function apply(s: GameState, a: Action): boolean {
           transfer(s, p.id, 'BANK', k.cost ?? 0, `중요시설 파괴 비용 (${col.name})`);
           discardCard(s, p, a.cardId);
           const lost = col.stages[c.stage];
-          c.invested -= lost.cost;
+          c.invested = Math.max(0, c.invested - lost.cost); // 할인받아 개발했을 수 있음
           c.stage -= 1;
           addLog(s, { kind: 'key', player: p.id, text: `💣 ${nationName(p.id)}, ${nationName(victim)}의 ${col.name} '${lost.name}' 파괴` });
           notice(s, {
@@ -480,6 +518,7 @@ function cont(s: GameState, then: Continuation) {
   else if (then === 'START_DEV') offerStartDevelop(s);
   else if (then === 'DRAW_KEY') drawKey(s);
   else if (then === 'LAP_SUMMARY') lapSummary(s);
+  else if (then === 'SKILL_NOTE') skillNotice(s, currentPlayer(s), afterMove(s));
 }
 
 /** 이번 바퀴에 아직 개발하지 않은, 더 올릴 단계가 있는 내 식민지 */
@@ -665,6 +704,20 @@ function resolveTile(s: GameState) {
   }
 }
 
+/** 국가 스킬을 쓴다: 쿨타임 시작 + 기록. 처음 쓰는 것이면 true (성찰 문구용) */
+function spendSkill(s: GameState, p: PlayerState, what: string): boolean {
+  const first = !p.skillUsed;
+  p.skillUsed = (p.skillUsed ?? 0) + 1;
+  p.skillCd = RULES.skillCooldown;
+  addLog(s, { kind: 'event', player: p.id, text: `✨ ${nationName(p.id)} 「${NATION_SKILLS[p.id].name}」: ${what}` });
+  return first;
+}
+const skillReflect = (p: PlayerState) => `✨ ${NATION_SKILLS[p.id].name} — ${NATION_SKILLS[p.id].reflect}`;
+function skillNotice(s: GameState, p: PlayerState, then: Continuation) {
+  const k = NATION_SKILLS[p.id];
+  notice(s, { tone: 'reflect', icon: '✨', title: `${nationName(p.id)} — ${k.name}`, lines: [k.history], note: k.reflect, then });
+}
+
 /** 이동한 뒤 할 일: 출발을 지났으면 한 바퀴 결산부터 */
 function afterMove(s: GameState): Continuation {
   return (s.move.passes ?? 0) > 0 && s.settings.lapSummary ? 'LAP_SUMMARY' : 'START_DEV';
@@ -825,7 +878,7 @@ function applyDrawn(s: GameState, id: string) {
       const c = s.colonies[cid];
       const col = COLONIES[cid];
       const lost = col.stages[c.stage];
-      c.invested -= lost.cost;
+      c.invested = Math.max(0, c.invested - lost.cost);
       c.stage -= 1;
       addLog(s, { kind: 'key', player: leader, text: `✊ ${nationName(leader)}의 ${col.name}에서 저항 운동 — '${lost.name}' 후퇴` });
       result = `1위 제국 ${nationName(leader)}의 ${col.name}에서 저항이 일어나 '${lost.name}'이(가) 무너졌습니다. 무역대금 ${won(lost.toll)} → ${won(col.stages[c.stage].toll)}`;
@@ -859,6 +912,7 @@ function endTurn(s: GameState) {
   do i = (i + 1) % s.players.length;
   while (s.players[i].bankrupt);
   s.currentIdx = i;
+  s.players[i].skillCd = Math.max(0, (s.players[i].skillCd ?? 0) - 1); // 국가 스킬 쿨타임은 자기 차례마다 1 줄어듦
   s.turn += 1;
   addLog(s, { kind: 'turn', player: s.players[i].id, text: `— ${s.turn}번째 차례: ${nationName(s.players[i].id)} —` });
 }

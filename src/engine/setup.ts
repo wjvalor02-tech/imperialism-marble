@@ -19,6 +19,7 @@ export const DEFAULT_SETTINGS: Settings = {
   moveChoices: RULES.moveChoices,
   lapSummary: true,
   historyBonus: true,
+  nationSkills: true,
   decisionTimeSec: RULES.decisionTimeSec,
   noBankruptcy: RULES.noBankruptcy,
   catchUpBonus: RULES.catchUpBonus,
@@ -37,7 +38,8 @@ export function createGame(nations: PlayerId[], settings: Partial<Settings> = {}
     players: nations.map((id) => ({
       id, money: st.startingMoney, position: 0, lap: 0, skipTurns: 0, loan: 0,
       heldCards: [], bankrupt: false, tollReceived: 0, tollPaid: 0,
-      moveChoicesLeft: st.moveChoices, lapStart: st.startingMoney, lapTollIn: 0, lapTollOut: 0,
+      moveChoicesLeft: st.nationSkills && id === 'UK' ? Math.min(st.moveChoices, RULES.skillUkMoveChoices) : st.moveChoices,
+      skillCd: 0, skillUsed: 0, lapStart: st.startingMoney, lapTollIn: 0, lapTollOut: 0,
     })),
     currentIdx: 0,
     turn: 1,

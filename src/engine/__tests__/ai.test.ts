@@ -29,3 +29,15 @@ describe('AI 플레이어', () => {
     expect(actorOf(s)).toBe('UK');
   });
 });
+
+describe('AI가 멈추지 않는지', () => {
+  it('국제은행 관리 중에는 쓸 수 없는 베를린 회의 카드를 고집하지 않는다', () => {
+    const s = createGame(['UK', 'FRANCE'], {}, 1);
+    const p = s.players[0];
+    p.receivership = true;
+    p.loan = 100;
+    p.heldCards = ['gk14'];
+    const a = chooseAiAction(s, 'UK');
+    expect(reduce(s, a)).not.toBe(s);
+  });
+});

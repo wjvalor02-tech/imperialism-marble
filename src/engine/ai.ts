@@ -2,7 +2,7 @@
 import { BOARD, COLONIES, SPECIAL_TILES } from '../data/gameData';
 import { QUIZZES } from '../data/quiz';
 import { canApply, redeemCost } from './reducer';
-import { colonyToll, getPlayer, isAllied, keyById, ownedColonies } from './selectors';
+import { colonyToll, getPlayer, isAllied, keyById, ownedColonies, skillBuyPrice, skillDevelopCost, skillReady } from './selectors';
 import type { Action, GameState, PlayerId } from './types';
 
 const RESERVE = 60; // 무역대금·통행료에 대비해 남겨 두는 돈
@@ -33,7 +33,7 @@ export function chooseAiAction(s: GameState, me: PlayerId, rand: () => number = 
           .sort((a, b) => ownedColonies(s, b.id).length - ownedColonies(s, a.id).length)[0];
         if (t) return { type: 'USE_KEY', cardId: id, targetPlayer: t.id };
       }
-      if (k.effect === 'BERLIN') {
+      if (k.effect === 'BERLIN' && !p.receivership) { // 국제은행 관리 중에는 쓸 수 없음
         // 살 수 있는 가장 비싼 주인 없는 아프리카 식민지
         const c = Object.keys(s.colonies).filter((x) => !s.colonies[x].owner && COLONIES[x].region === 'africa' && p.money - COLONIES[x].price >= RESERVE)
           .sort((a, b) => COLONIES[b].price - COLONIES[a].price)[0];
@@ -47,10 +47,17 @@ export function chooseAiAction(s: GameState, me: PlayerId, rand: () => number = 
   }
 
   switch (pd.type) {
-    case 'BUY':
-      return p.money - COLONIES[pd.colonyId].price >= RESERVE ? { type: 'BUY_COLONY' } : { type: 'SKIP' };
-    case 'DEVELOP':
-      return p.money - nextCost(pd.colonyId) >= RESERVE ? { type: 'DEVELOP_COLONY' } : { type: 'SKIP' };
+    case 'BUY': {
+      const price = COLONIES[pd.colonyId].price;
+      // 세계 정책: 할인이 쓸 만하거나(30만원 이상 땅), 할인받아야 살 수 있을 때
+      const skill = me === 'GERMANY' && skillReady(s, me) && (price >= 30 || p.money - price < RESERVE);
+      return p.money - (skill ? skillBuyPrice(price) : price) >= RESERVE ? { type: 'BUY_COLONY', skill } : { type: 'SKIP' };
+    }
+    case 'DEVELOP': {
+      const cost = nextCost(pd.colonyId);
+      const skill = me === 'FRANCE' && skillReady(s, me) && (cost >= 30 || p.money - cost < RESERVE);
+      return p.money - (skill ? skillDevelopCost(cost) : cost) >= RESERVE ? { type: 'DEVELOP_COLONY', skill } : { type: 'SKIP' };
+    }
     case 'START_DEVELOP': {
       // 무역대금이 많이 오르는 곳부터
       const gain = (id: string) => COLONIES[id].stages[s.colonies[id].stage + 1].toll - tollOf(s, id);
@@ -61,11 +68,14 @@ export function chooseAiAction(s: GameState, me: PlayerId, rand: () => number = 
         return true;
       });
       const lim = s.settings.startDevelopLimit ?? 0;
-      return { type: 'DEVELOP_MANY', colonyIds: lim > 0 ? ids.slice(0, lim) : ids };
+      const picked = lim > 0 ? ids.slice(0, lim) : ids;
+      const skill = me === 'FRANCE' && skillReady(s, me) && picked.length === 1 && nextCost(picked[0]) >= 30;
+      return { type: 'DEVELOP_MANY', colonyIds: picked, skill };
     }
     case 'PAY_TOLL': {
       const useExempt = pd.amount >= 25 && canApply(s, { type: 'PAY_TOLL', useExempt: true });
-      return { type: 'PAY_TOLL', useExempt };
+      const skill = !useExempt && me === 'USA' && pd.amount >= 15 && p.money >= pd.amount && skillReady(s, me);
+      return { type: 'PAY_TOLL', useExempt, skill };
     }
     case 'FASHODA_OFFER':
       return { type: 'FASHODA', accept: p.money >= SPECIAL_TILES.fashoda.price + RESERVE * 2 };
@@ -97,7 +107,7 @@ export function chooseAiAction(s: GameState, me: PlayerId, rand: () => number = 
       return c ? { type: 'SELL_FOR_DEBT', colonyId: c } : { type: 'DECLARE_BANKRUPTCY' };
     }
     case 'MOVE_CHOICE':
-      return { type: 'MOVE_CHOOSE', steps: bestMove(s, me, pd.options) };
+      return bestMove(s, me, pd.options, pd.skillOptions ?? []);
     case 'NOTICE':
     case 'KEY_DRAWN':
       return { type: 'ACK' };
@@ -138,8 +148,8 @@ export function timeoutAction(s: GameState): Action {
   }
 }
 
-/** 주사위 고르기: 도착 칸이 가장 좋은 이동 칸 수 */
-function bestMove(s: GameState, me: PlayerId, options: number[]): number {
+/** 주사위 고르기: 도착 칸이 가장 좋은 이동 (합계 / 선택권 / 영국 제해권) */
+function bestMove(s: GameState, me: PlayerId, options: number[], skillOptions: number[]): Action {
   const p = getPlayer(s, me);
   const value = (steps: number) => {
     const pos = (p.position + steps) % BOARD.length;
@@ -160,7 +170,11 @@ function bestMove(s: GameState, me: PlayerId, options: number[]): number {
   // 합계 이동은 공짜, 하나만큼 이동은 선택권을 쓰므로 합계보다 충분히(25 이상) 좋을 때만
   const sum = s.lastRoll.reduce((x, y) => x + y, 0);
   const best = [...options].sort((a, b) => value(b) - value(a) || b - a)[0];
-  return best !== sum && value(best) - value(sum) < 25 ? sum : best;
+  const pick = best !== sum && value(best) - value(sum) < 25 ? sum : best;
+  // 제해권은 다시 채워지므로, 합계보다 15 이상 좋고 선택권을 쓰는 것보다 못하지 않으면 먼저 쓴다
+  const navy = [...skillOptions].sort((a, b) => value(b) - value(a))[0];
+  if (navy !== undefined && value(navy) - value(sum) >= 15 && value(navy) >= value(pick)) return { type: 'MOVE_CHOOSE', steps: navy, skill: true };
+  return { type: 'MOVE_CHOOSE', steps: pick };
 }
 const enemyColonies = (s: GameState, me: PlayerId) =>
   Object.keys(s.colonies).filter((c) => s.colonies[c].owner && s.colonies[c].owner !== me);

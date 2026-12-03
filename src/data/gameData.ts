@@ -34,6 +34,14 @@ export const RULES = {
   // 조정 11: 역사 보너스 — 영국·프랑스는 실제 자기 식민지 1곳당 own점, 독일·미국은 영국·프랑스의 실제 식민지를 차지한 1곳당 block점
   // (저지할 수 있는 곳이 11곳으로 영국 6·프랑스 5곳보다 많아 own을 더 크게 둠 — 시뮬레이션 참고)
   historyBonus: { own: 2, block: 1 },
+  // 조정 12: 국가 스킬 (나라마다 1개, NATION_SKILLS)
+  skillCooldown: 5,            // 쓴 뒤 자기 차례로 5번째 차례에 다시 쓸 수 있음 (더블로 얻은 추가 굴림은 세지 않음)
+  skillFromLap: 1,             // 출발을 1번 지난 뒤부터
+  skillUkShift: 1,             // 영국 제해권: 합계에서 앞뒤로 조정할 수 있는 칸 수
+  skillUkMoveChoices: 1,       // 스킬을 켜면 영국의 이동 선택권은 3 → 1장 (2장이면 영국 1위 32%로 치우침 — simulate-skills.ts)
+  skillFranceDiscount: 0.5,    // 프랑스 자본 수출: 식민화 1단계 비용 할인
+  skillGermanyDiscount: 0.3,   // 독일 세계 정책: 주인 없는 땅 확보 가격 할인
+  skillUsaRefund: 0.5,         // 미국 달러 외교: 전액 낸 무역대금 중 국제은행이 돌려주는 비율
   decisionTimeSec: 60,         // 조정 11: 결정마다 제한시간(초). 지나면 기본 선택으로 자동 진행 (0 = 끔)
   // 승리 조건(확정): ① 한 나라만 남으면 즉시 승리
   //                  ② 수업 타이머가 끝나면 식민지 점수 1위 승리 (선생님 결정, docs/rule-decisions.md)
@@ -42,6 +50,36 @@ export const RULES = {
   victoryScore: { perColony: 1, perStage: 1, fashoda: 3 },
   timeLimitMinutes: 30,        // 관리 화면에서 변경 가능, 0이면 타이머 끄기
   diceCount: 2,                // 밸런스 조정: 원본 사진은 주사위 1개 → 30분 안에 광산·특화 시설까지 진행되도록 2개
+};
+
+// ── 국가 스킬 (조정 12) ── 효과 수치는 RULES.skill*
+export interface NationSkill { name: string; effect: string; history: string; reflect: string }
+const pctText = (x: number) => `${Math.round(x * 100)}%`;
+export const NATION_SKILLS: Record<PlayerNation, NationSkill> = {
+  UK: {
+    name: '제해권',
+    effect: `주사위를 굴린 뒤 합계에서 앞뒤로 ${RULES.skillUkShift}칸 조정해 이동한다. (영국의 이동 선택권은 ${RULES.skillUkMoveChoices}장)`,
+    history: '영국은 강력한 해군으로 주요 바닷길을 장악하고 세계 곳곳의 식민지를 연결했다.',
+    reflect: '바닷길을 장악한 힘은 누구를 지키고 누구를 억눌렀을까?',
+  },
+  FRANCE: {
+    name: '자본 수출',
+    effect: `식민화 1단계의 비용을 ${pctText(RULES.skillFranceDiscount)} 줄인다.`,
+    history: '프랑스는 국내에 쌓인 자본을 해외에 빌려주거나 투자하여 이익과 영향력을 얻었다.',
+    reflect: '투자로 세운 철도와 광산의 이익은 누구에게 돌아갔을까?',
+  },
+  GERMANY: {
+    name: '세계 정책',
+    effect: `주인 없는 땅을 ${pctText(RULES.skillGermanyDiscount)} 싸게 확보한다.`,
+    history: '빌헬름 2세는 뒤늦게 적극적인 해외 팽창에 나서며 영국·프랑스와 대립했다.',
+    reflect: "'주인 없는 땅'이라 부른 곳에 살던 사람들은 어떻게 생각했을까?",
+  },
+  USA: {
+    name: '달러 외교',
+    effect: `무역대금을 전액 내고, 그 ${pctText(RULES.skillUsaRefund)}를 국제은행에서 투자 수익으로 돌려받는다.`,
+    history: '태프트 정부(1909~1913)는 투자와 차관을 앞세워 중남미와 동아시아에서 영향력을 넓히려 했다.',
+    reflect: '총 대신 돈으로 영향력을 넓히면 지배가 아닐까?',
+  },
 };
 
 // ── 식민지화 단계 ─────────────────────────────────────────

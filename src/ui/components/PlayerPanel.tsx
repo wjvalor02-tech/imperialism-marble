@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { useCardVisibility } from '../useCardVisibility';
 import Flag from './Flag';
 import KeyCard from './KeyCard';
+import SkillChip from './SkillChip';
 import Modal from './Modal';
 
 const ACTIVE_USE = new Set(['WAR', 'SABOTAGE', 'ALLIANCE', 'BERLIN']);
@@ -51,6 +52,7 @@ export default function PlayerPanel({ game, canAct, onUseCard }: Props) {
                   {p.receivership && <span className="badge warn">🏦 국제은행 관리</span>}
                   {monopolyRegions(game, p.id).map((r) => <span key={r} className="badge ally">🗺 {REGION[r as keyof typeof REGION].name} 독점</span>)}
                 </div>
+                {game.settings.nationSkills && <SkillChip game={game} player={p} />}
                 {p.heldCards.length > 0 && !canSee(p.id) && (
                   <div className="pkeys"><span className="keychip hidden-keys" title="카드 내용은 그 나라만 볼 수 있습니다">🔑 황금열쇠 {p.heldCards.length}장</span></div>
                 )}

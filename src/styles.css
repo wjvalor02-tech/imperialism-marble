@@ -836,3 +836,11 @@ button.toast span { margin-left: 10px; opacity: .8; }
 .keycard.flip.front-up .keycard-inner { animation: none; }
 /* 종료 화면: 역사 보너스 막대 */
 .seg.hist { background: #2f7d6d; }
+
+/* 국가 스킬: 휴대폰에서도 쿨타임을 보여 준다 */
+.keychip.skillchip small { display: inline; }
+/* 휴대폰: 결정 제한시간이 게임판을 가리지 않게 작게, 화면 아래로 */
+@media (max-width: 700px), (orientation: landscape) and (max-height: 560px) {
+  .decision-timer { top: auto; bottom: 84px; right: 8px; font-size: 15px; padding: 3px 9px; }
+  .decision-timer small { display: none; }
+}

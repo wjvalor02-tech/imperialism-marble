@@ -3,16 +3,16 @@ import { COLONIES, GOLDEN_KEYS, SPECIAL_TILES } from '../../data/gameData';
 import { QUIZZES } from '../../data/quiz';
 import { reduce } from '../reducer';
 import { nextRandom } from '../rng';
-import { computeRanking, getPlayer } from '../selectors';
+import { computeRanking, getPlayer, skillReady } from '../selectors';
 import { timeoutAction } from '../ai';
 import { createGame } from '../setup';
 import type { Action, GameState, PlayerId } from '../types';
 
 const ALL: PlayerId[] = ['UK', 'FRANCE', 'GERMANY', 'USA'];
 // 테스트는 원래 규칙 수치(주사위 1개, 500만원, 식민지 수입·개발 수 제한·더블 없음)로 시나리오를 검증한다
-const BASE = { diceCount: 1, startingMoney: 500, colonyIncome: 0, startDevelopLimit: 0, doubleRollAgain: false, diceChoice: false, noBankruptcy: false, catchUpBonus: 0, lapSummary: false, historyBonus: false };
+const BASE = { diceCount: 1, startingMoney: 500, colonyIncome: 0, startDevelopLimit: 0, doubleRollAgain: false, diceChoice: false, noBankruptcy: false, catchUpBonus: 0, lapSummary: false, historyBonus: false, nationSkills: false };
 // 새 규칙(주사위 2개, 더블, 식민지 수입, 1곳 개발) 시나리오용
-const NEW = { startingMoney: 500, diceChoice: false, catchUpBonus: 0, lapSummary: false, historyBonus: false };
+const NEW = { startingMoney: 500, diceChoice: false, catchUpBonus: 0, lapSummary: false, historyBonus: false, nationSkills: false };
 const newGame = () => createGame(ALL, BASE, 42);
 const keyId = (effect: string, nth = 0) => GOLDEN_KEYS.filter((k) => k.effect === effect)[nth].id;
 
@@ -646,7 +646,7 @@ describe('기본 설정 (밸런스 조정 값)', () => {
 });
 
 describe('조정 9: 전략·역전·자금·파산', () => {
-  const G = { startingMoney: 500, diceChoice: true, catchUpBonus: 0, lapSummary: false, historyBonus: false };
+  const G = { startingMoney: 500, diceChoice: true, catchUpBonus: 0, lapSummary: false, historyBonus: false, nationSkills: false };
 
   it('주사위 고르기: 한 개만큼 이동할 수도 있고, 후보에 없는 칸 수는 거부', () => {
     let s = createGame(ALL, G, 3);
@@ -803,5 +803,115 @@ describe('조정 9: 전략·역전·자금·파산', () => {
     expect(timeoutAction(s)).toEqual({ type: 'ROLL_DICE' });
     s = roll2(s, 2, 2); // 알제리 (주인 없음)
     expect(timeoutAction(s)).toEqual({ type: 'SKIP' });
+  });
+});
+
+describe('조정 12: 국가 스킬', () => {
+  const K = { startingMoney: 500, catchUpBonus: 0, lapSummary: false, historyBonus: false, nationSkills: true };
+  const turnOf = (id: PlayerId, over = {}) => {
+    const s = createGame(ALL, { ...K, ...over }, 3);
+    s.currentIdx = ALL.indexOf(id);
+    getPlayer(s, id).lap = 1; // 한 바퀴를 돈 뒤
+    return s;
+  };
+
+  it('한 바퀴를 돌기 전에는 쓸 수 없고, 설정을 끄면 아예 쓸 수 없다', () => {
+    const s = turnOf('GERMANY');
+    s.pending = { type: 'BUY', colonyId: 'egypt' };
+    getPlayer(s, 'GERMANY').lap = 0;
+    expect(reduce(s, { type: 'BUY_COLONY', skill: true })).toBe(s);
+    const off = turnOf('GERMANY', { nationSkills: false });
+    off.pending = { type: 'BUY', colonyId: 'egypt' };
+    expect(reduce(off, { type: 'BUY_COLONY', skill: true })).toBe(off);
+  });
+
+  it('쿨타임: 쓴 뒤 자기 차례로 5번째 차례에 다시 쓸 수 있다', () => {
+    let s = turnOf('GERMANY', { diceCount: 1 });
+    s.pending = { type: 'BUY', colonyId: 'egypt' };
+    s = act(s, { type: 'BUY_COLONY', skill: true });
+    s = act(s, { type: 'ACK' });
+    const ready: boolean[] = [];
+    for (let k = 0; k < 5; k++) {
+      do { s.pending = { type: 'BUY', colonyId: 'india' }; s = act(s, { type: 'SKIP' }); } while (s.players[s.currentIdx].id !== 'GERMANY');
+      ready.push(skillReady(s, 'GERMANY'));
+    }
+    expect(ready).toEqual([false, false, false, false, true]);
+  });
+
+  it('더블로 얻은 추가 굴림은 쿨타임을 줄이지 않는다', () => {
+    let s = turnOf('GERMANY');
+    getPlayer(s, 'GERMANY').skillCd = 3;
+    s.bonusRoll = true;
+    s.pending = { type: 'BUY', colonyId: 'egypt' };
+    s = act(s, { type: 'SKIP' });
+    expect(s.players[s.currentIdx].id).toBe('GERMANY');
+    expect(getPlayer(s, 'GERMANY').skillCd).toBe(3);
+  });
+
+  it('독일 세계 정책: 30% 싸게 확보 (투자액도 낸 만큼), 다른 나라는 못 씀', () => {
+    let s = turnOf('GERMANY');
+    s.pending = { type: 'BUY', colonyId: 'egypt' }; // 50 → 35
+    s = act(s, { type: 'BUY_COLONY', skill: true });
+    expect(money(s, 'GERMANY')).toBe(465);
+    expect(s.colonies.egypt.invested).toBe(35);
+    const uk = turnOf('UK');
+    uk.pending = { type: 'BUY', colonyId: 'egypt' };
+    expect(reduce(uk, { type: 'BUY_COLONY', skill: true })).toBe(uk);
+  });
+
+  it('프랑스 자본 수출: 도착 개발·출발 개발 1곳의 비용 절반, 첫 사용 때만 성찰 창', () => {
+    let s = turnOf('FRANCE');
+    own(s, 'algeria', 'FRANCE', 2); // 다음 단계 50
+    s.pending = { type: 'DEVELOP', colonyId: 'algeria' };
+    s = act(s, { type: 'DEVELOP_COLONY', skill: true });
+    expect(money(s, 'FRANCE')).toBe(475);
+    expect(s.colonies.algeria.stage).toBe(3);
+
+    let t = turnOf('FRANCE', { startDevelopLimit: 0 });
+    own(t, 'algeria', 'FRANCE', 2);
+    own(t, 'gabon', 'FRANCE', 0);
+    t.pending = { type: 'START_DEVELOP', colonyIds: ['algeria', 'gabon'], then: 'END_TURN' };
+    expect(reduce(t, { type: 'DEVELOP_MANY', colonyIds: ['algeria', 'gabon'], skill: true })).toBe(t); // 한 곳만
+    const again = structuredClone(t);
+    getPlayer(again, 'FRANCE').skillUsed = 1;
+    t = act(t, { type: 'DEVELOP_MANY', colonyIds: ['algeria'], skill: true });
+    expect(money(t, 'FRANCE')).toBe(475);
+    expect(t.pending).toMatchObject({ type: 'NOTICE', tone: 'reflect' });
+    expect(act(again, { type: 'DEVELOP_MANY', colonyIds: ['algeria'], skill: true }).pending).toBeNull();
+  });
+
+  it('미국 달러 외교: 상대는 전액을 받고 절반을 돌려받는다. 전액이 없으면 못 씀', () => {
+    const s = turnOf('USA');
+    own(s, 'egypt', 'FRANCE', 3); // 대금 40
+    s.pending = { type: 'PAY_TOLL', colonyId: 'egypt', owner: 'FRANCE', amount: 40, baseAmount: 40, allied: false };
+    const t = act(s, { type: 'PAY_TOLL', useExempt: false, skill: true });
+    expect(money(t, 'FRANCE')).toBe(540);
+    expect(money(t, 'USA')).toBe(480);
+    getPlayer(s, 'USA').money = 30;
+    expect(reduce(s, { type: 'PAY_TOLL', useExempt: false, skill: true })).toBe(s);
+  });
+
+  it('영국 제해권: 합계에서 ±1칸, 이동 선택권은 쓰지 않고 1장으로 시작', () => {
+    let s = turnOf('UK');
+    expect(getPlayer(s, 'UK').moveChoicesLeft).toBe(1);
+    expect(getPlayer(s, 'FRANCE').moveChoicesLeft).toBe(3);
+    s = roll2(s, 1, 4);
+    expect(s.pending).toEqual({ type: 'MOVE_CHOICE', options: [5, 4, 1], skillOptions: [6, 4] });
+    expect(reduce(s, { type: 'MOVE_CHOOSE', steps: 6 })).toBe(s); // 스킬 없이는 6칸 불가
+    const t = act(s, { type: 'MOVE_CHOOSE', steps: 4, skill: true });
+    expect(getPlayer(t, 'UK').position).toBe(4);
+    expect(getPlayer(t, 'UK').moveChoicesLeft).toBe(1);
+    expect(t.pending).toMatchObject({ type: 'NOTICE', tone: 'reflect' }); // 첫 사용 성찰
+    expect(act(t, { type: 'ACK' }).pending).toEqual({ type: 'BUY', colonyId: 'algeria' });
+  });
+
+  it('선택권을 다 써도 제해권이 준비되면 고르는 창이 뜨고, 출발을 지나면 결산으로 이어진다', () => {
+    let s = turnOf('UK', { lapSummary: true });
+    getPlayer(s, 'UK').moveChoicesLeft = 0;
+    getPlayer(s, 'UK').position = 22;
+    s = roll2(s, 1, 2);
+    expect(s.pending).toEqual({ type: 'MOVE_CHOICE', options: [3], skillOptions: [4, 2] });
+    s = act(act(s, { type: 'MOVE_CHOOSE', steps: 4, skill: true }), { type: 'ACK' });
+    expect(s.pending).toMatchObject({ type: 'NOTICE', kind: 'lap' });
   });
 });

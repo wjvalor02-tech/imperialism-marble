@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { COLONIES } from '../../data/gameData';
-import { currentPlayer, won } from '../../engine/selectors';
+import { COLONIES, NATION_SKILLS } from '../../data/gameData';
+import { currentPlayer, skillDevelopCost, skillReady, won } from '../../engine/selectors';
 import type { GameState, Pending } from '../../engine/types';
 import { useGame } from '../../store/gameStore';
 import { REGION } from '../tileInfo';
@@ -19,6 +19,7 @@ export default function StartDevelopView({ game, pd }: { game: GameState; pd: Ex
   });
   const total = picked.reduce((sum, id) => sum + next(id).cost, 0);
   const ok = total <= p.money;
+  const skillCost = p.id === 'FRANCE' && picked.length === 1 && skillReady(game, p.id) ? skillDevelopCost(total) : null;
   // 고를 수 있는 수를 넘으면 가장 먼저 고른 것을 빼고 새로 고른 것을 넣는다 (1곳이면 바꾸기)
   const toggle = (id: string) => setPicked((xs) => (xs.includes(id) ? xs.filter((x) => x !== id) : lim > 0 && xs.length >= lim ? [...xs.slice(xs.length - lim + 1), id] : [...xs, id]));
 
@@ -56,6 +57,11 @@ export default function StartDevelopView({ game, pd }: { game: GameState; pd: Ex
           onClick={() => dispatch({ type: 'DEVELOP_MANY', colonyIds: picked })} autoFocus>
           {lim === 1 ? (picked.length ? `${COLONIES[picked[0]].name} 개발하기` : '개발할 곳을 고르세요') : `${picked.length}곳 개발하기`} <small>{won(total)}</small>
         </button>
+        {skillCost !== null && (
+          <button className="btn gold big" disabled={p.money < skillCost} onClick={() => dispatch({ type: 'DEVELOP_MANY', colonyIds: picked, skill: true })}>
+            ✨ {NATION_SKILLS[p.id].name} <small>{won(skillCost)}</small>
+          </button>
+        )}
         <button className="btn big" onClick={() => dispatch({ type: 'DEVELOP_MANY', colonyIds: [] })}>개발하지 않음</button>
       </div>
     </>
