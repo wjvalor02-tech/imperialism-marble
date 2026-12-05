@@ -328,14 +328,21 @@ function apply(s: GameState, a: Action): boolean {
           const victim = c.owner;
           transfer(s, p.id, 'BANK', k.cost ?? 0, `중요시설 파괴 비용 (${col.name})`);
           discardCard(s, p, a.cardId);
-          const lost = col.stages[c.stage];
-          c.invested = Math.max(0, c.invested - lost.cost); // 할인받아 개발했을 수 있음
-          c.stage -= 1;
-          addLog(s, { kind: 'key', player: p.id, text: `💣 ${nationName(p.id)}, ${nationName(victim)}의 ${col.name} '${lost.name}' 파괴` });
+          const top = col.stages[c.stage];
+          const down = Math.min(RULES.sabotageStages, c.stage);
+          const names: string[] = [];
+          for (let i = 0; i < down; i++) {
+            const lost = col.stages[c.stage];
+            c.invested = Math.max(0, c.invested - lost.cost); // 할인받아 개발했을 수 있음
+            c.stage -= 1;
+            names.push(lost.name);
+          }
+          const what = names.map((n) => `'${n}'`).join('·');
+          addLog(s, { kind: 'key', player: p.id, tile: BOARD.findIndex((t) => t.kind === 'colony' && t.colonyId === cid), text: `💣 ${nationName(p.id)}, ${nationName(victim)}의 ${col.name} ${what} 파괴 (${down}단계 후퇴)` });
           notice(s, {
             tone: 'bad', icon: '💣', title: `${col.name} 중요시설 파괴`,
-            lines: [`${nationName(victim)}의 ${col.name}에서 '${lost.name}'이(가) 파괴되었습니다.`,
-              `무역대금 ${won(lost.toll)} → ${won(col.stages[c.stage].toll)}`],
+            lines: [`${nationName(victim)}의 ${col.name}에서 ${what}이(가) 파괴되어 식민화 단계가 ${down}단계 낮아졌습니다.`,
+              `무역대금 ${won(top.toll)} → ${won(col.stages[c.stage].toll)}`],
             then: 'RESUME',
           });
           return true;
@@ -547,6 +554,13 @@ function apply(s: GameState, a: Action): boolean {
 
     // ── 시간·관리 ──────────────────────────────
     case 'TIME_UP': {
+      if (a.now) {
+        if (s.phase !== 'PLAYING') return false;
+        s.timeUp = true;
+        addLog(s, { kind: 'event', text: '🏁 선생님이 게임을 끝냈습니다.' });
+        finish(s, 'TIME_UP');
+        return true;
+      }
       if (s.timeUp) return false;
       s.timeUp = true;
       addLog(s, { kind: 'event', text: '⏰ 수업 시간이 끝났습니다. 진행 중인 차례까지만 마칩니다.' });
@@ -779,7 +793,7 @@ function resolveTile(s: GameState) {
     }
     case 'ethiopia': {
       const t = SPECIAL_TILES.ethiopia;
-      notice(s, { tone: 'history', icon: '☕', title: t.name, lines: [t.text], note: `독립 유지: ${t.historyNote}`,
+      notice(s, { kind: 'tile', tone: 'history', icon: '☕', title: t.name, lines: [t.text], note: `독립 유지: ${t.historyNote}`,
         charges: [{ to: 'BANK', amount: t.fee, reason: '에티오피아 커피교역 값' }], then: 'END_TURN' });
       return;
     }
@@ -793,14 +807,14 @@ function resolveTile(s: GameState) {
       const t = SPECIAL_TILES.liberia;
       p.skipTurns = t.skipTurns;
       addLog(s, { kind: 'event', player: p.id, text: `⛓ ${nationName(p.id)} 라이베리아 도착 — ${t.skipTurns}턴 이동 불가` });
-      notice(s, { tone: 'history', icon: '🗽', title: t.name, lines: [t.text], note: `독립 유지: ${t.historyNote}`, then: 'END_TURN' });
+      notice(s, { kind: 'tile', tone: 'history', icon: '🗽', title: t.name, lines: [t.text], note: `독립 유지: ${t.historyNote}`, then: 'END_TURN' });
       return;
     }
     case 'siam': {
       const t = SPECIAL_TILES.siam;
       const d = nearestOwnColony(s, p);
       notice(s, {
-        tone: 'history', icon: '🐘', title: t.name,
+        kind: 'tile', tone: 'history', icon: '🐘', title: t.name,
         lines: [t.text, d ? `→ 가장 가까운 내 식민지 ${tileName((p.position + d) % BOARD_SIZE)}(으)로 이동합니다.` : '→ 보유한 식민지가 없어 제자리에 머뭅니다.'],
         note: `독립 유지: ${t.historyNote}`, then: d ? 'SIAM_JUMP' : 'END_TURN',
       });

@@ -29,9 +29,14 @@ export default function TileFx({ game }: { game: GameState }) {
     const el = document.querySelectorAll('.board > .tile')[hit.tile];
     if (!el) return;
     setFx({ tile: hit.tile, kind, pieces, key: hit.id, rect: el.getBoundingClientRect() });
-    const t = window.setTimeout(() => setFx(null), 2400);
-    return () => clearTimeout(t);
   }, [game.logSeq]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 연출은 2.4초 뒤 반드시 지운다 (그 사이 기록이 더 쌓여도 타이머가 취소되지 않게 따로 둔다)
+  const key = fx?.key;
+  useEffect(() => {
+    if (key === undefined) return;
+    const t = window.setTimeout(() => setFx((f) => (f?.key === key ? null : f)), 2400);
+    return () => clearTimeout(t);
+  }, [key]);
 
   if (!fx) return null;
   const r = fx.rect;

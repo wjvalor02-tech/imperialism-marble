@@ -99,7 +99,7 @@ export type Pending =
       minMs?: number; // 최소 표시 시간 (역사 카드)
       charges?: Charge[]; // 확인 시 납부
       then: Continuation;
-      kind?: 'lap'; // 한 바퀴 결산
+      kind?: 'lap' | 'tile'; // 한 바퀴 결산
       duel?: { a: PlayerId; d: PlayerId; ga: number; dd: number; plus: number; win: boolean }; // 도발 주사위 대결 연출
     }
   | { type: 'KEY_DRAWN'; cardId: string; kept: boolean; result?: string } // result: 바로 쓰인 카드의 결과 한 줄
@@ -205,7 +205,7 @@ export type Action =
   | { type: 'REDEEM'; colonyId: string }
   | { type: 'MOVE_CHOOSE'; steps: number; skill?: boolean }
   | { type: 'LIBERIA_WAIT' }
-  | { type: 'TIME_UP' }
+  | { type: 'TIME_UP'; now?: boolean } // now: 교사가 지금 바로 끝냄 (진행 중인 차례도 멈춤)
   | { type: 'GO_REFLECTION' }
   | { type: 'HOST_ADJUST_MONEY'; player: PlayerId; delta: number; reason: string }
   | { type: 'HOST_SET_OWNER'; colonyId: string; owner: PlayerId | null; reason: string }

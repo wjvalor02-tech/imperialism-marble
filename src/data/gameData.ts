@@ -27,6 +27,7 @@ export const RULES = {
   mortgageRatio: 0.5,          // 식민지 담보 대출: 투자액의 50%를 받음 (담보 중에는 무역대금·수입·개발 없음)
   mortgageInterest: 0.1,       // 담보를 되찾을 때 받은 돈 + 10%
   noBankruptcy: true,          // 파산 대신 '국제은행 관리(채무국)'로 계속 참여
+  sabotageStages: 2,           // 조정 17: 중요시설 파괴 카드는 식민화 단계를 2단계 낮춘다 (1단계뿐이면 1단계)
   cashPerPoint: 50,            // 조정 15: 승리 점수에 자금 점수 = (현금 − 남은 빚) ÷ 50만원 (내림). 빚이 더 많으면 음수
   catchUpBonus: 50,            // 조정 11: 후발 제국 지원 — 출발을 지날 때 1위와 점수 차 1점마다 catchUpPerPoint (최대 50만원)
   catchUpPerPoint: 10,
@@ -283,14 +284,14 @@ export interface GoldenKey { id: string; effect: GoldenKeyEffect; text: string; 
   holdable: boolean } // holdable: 뽑은 뒤 보관했다가 나중에 사용 가능 여부
 
 export const GOLDEN_KEYS: GoldenKey[] = [
-  { id: 'gk1',  effect: 'WAR',         cost: 200, holdable: true,  text: '원하는 지역을 식민지로 확보하기 위해 전쟁을 일으킬 수 있다. 단, 전쟁 비용으로 200만원을 지불해야 한다.' },
-  { id: 'gk2',  effect: 'WAR',         cost: 200, holdable: true,  text: '원하는 지역을 식민지로 확보하기 위해 전쟁을 일으킬 수 있다. 단, 전쟁 비용으로 200만원을 지불해야 한다.' },
-  { id: 'gk4',  effect: 'SABOTAGE',    cost: 100, holdable: true,  text: '적국 식민지의 중요시설을 파괴한다. 단, 전쟁 비용으로 100만원을 지불해야 한다.' },
+  { id: 'gk1',  effect: 'WAR',         cost: 100, holdable: true,  text: '원하는 지역을 식민지로 확보하기 위해 전쟁을 일으킬 수 있다. 단, 전쟁 비용으로 100만원을 지불해야 한다.' },
+  { id: 'gk2',  effect: 'WAR',         cost: 100, holdable: true,  text: '원하는 지역을 식민지로 확보하기 위해 전쟁을 일으킬 수 있다. 단, 전쟁 비용으로 100만원을 지불해야 한다.' },
+  { id: 'gk4',  effect: 'SABOTAGE',    cost: 50,  holdable: true,  text: '적국 식민지의 중요시설을 파괴해 식민화 단계를 2단계 낮춘다. 단, 전쟁 비용으로 50만원을 지불해야 한다.' },
   { id: 'gk5',  effect: 'EXPLOIT',     perColony: 30, holdable: false, text: '식민지의 착취 강도를 두 배 높인다. 내 식민지 1곳마다 30만원을 확보한다.',
     reflect: '실제로는 강제노동·세금 강화로 현지인의 삶이 악화되었다.' },
   { id: 'gk6',  effect: 'TOLL_EXEMPT',            holdable: true,  text: '적국 식민지에 무역대금을 지불하지 않을 수 있다.' },
-  { id: 'gk7',  effect: 'DEFENSE',     cost: 200, holdable: true,  text: '적국의 공격을 방어한다. 단, 전쟁 비용으로 200만원을 지불해야 한다.' },
-  { id: 'gk8',  effect: 'DEFENSE',     cost: 200, holdable: true,  text: '적국의 공격을 방어한다. 단, 전쟁 비용으로 200만원을 지불해야 한다.' },
+  { id: 'gk7',  effect: 'DEFENSE',     cost: 50,  holdable: true,  text: '적국의 공격을 방어한다. 단, 전쟁 비용으로 50만원을 지불해야 한다.' },
+  { id: 'gk8',  effect: 'DEFENSE',     cost: 50,  holdable: true,  text: '적국의 공격을 방어한다. 단, 전쟁 비용으로 50만원을 지불해야 한다.' },
   { id: 'gk9',  effect: 'ALLIANCE',               holdable: true,  text: '특정 적국과 동맹을 맺을 수 있다. 단, 동맹기간은 2바퀴로 제한한다. (동맹은 거절될 수 있으며, 동맹 기간 중 무역대금은 반으로 나눈다.)' },
   { id: 'gk10', effect: 'LOAN',        gain: 200, holdable: false, text: '국제은행으로부터 200만원의 자금을 대출받을 수 있다. 단, 대출받은 자금은 1바퀴마다 50만원씩 상환해야 한다.' },
   { id: 'gk11', effect: 'RESISTANCE',             holdable: false, text: '마지마지 봉기(1905, 독일령 동아프리카)·의화단 운동(1899, 중국)처럼 식민지 사람들이 지배에 맞서 일어났다. 점수 1위 제국의 가장 많이 개발된 식민지가 1단계 후퇴한다.',

@@ -15,6 +15,8 @@ export default function HostPanel({ game, onClose }: { game: GameState; onClose:
   const [unlocked, setUnlocked] = useState(false);
   const [pin, setPin] = useState('');
   const [tab, setTab] = useState<Tab>('memo');
+  const [ending, setEnding] = useState(false);
+  const dispatch = useGame((st) => st.dispatch);
 
   if (!unlocked) {
     return (
@@ -39,6 +41,17 @@ export default function HostPanel({ game, onClose }: { game: GameState; onClose:
           <button key={k} role="tab" aria-selected={tab === k} className={`tab ${tab === k ? 'on' : ''}`} onClick={() => setTab(k)}>{l}</button>
         ))}
       </nav>
+      <div className="end-bar">
+        {!ending ? (
+          <button className="btn danger" onClick={() => setEnding(true)}>🏁 지금 게임 끝내기</button>
+        ) : (
+          <>
+            <b>지금 점수 순위로 게임을 끝낼까요? 되돌릴 수 없습니다.</b>
+            <button className="btn danger" onClick={() => { dispatch({ type: 'TIME_UP', now: true }); onClose(); }}>끝내기</button>
+            <button className="btn" onClick={() => setEnding(false)}>취소</button>
+          </>
+        )}
+      </div>
       {tab === 'memo' && <Memo game={game} />}
       {tab === 'log' && <LogView game={game} />}
       {tab === 'adjust' && <Adjust game={game} />}
@@ -202,7 +215,6 @@ function SettingsView({ game, onClose }: { game: GameState; onClose: () => void 
         </label>
         <button className="btn small" onClick={() => setTimerRunning(!timerRunning)}>{timerRunning ? '⏸ 일시정지' : '▶ 다시 시작'}</button>
         <span className="muted">경과 {Math.floor(elapsedSec / 60)}분</span>
-        <button className="btn small danger" disabled={game.timeUp} onClick={() => dispatch({ type: 'TIME_UP' })}>지금 종료(점수 순위)</button>
       </fieldset>
       <fieldset>
         <legend>규칙 설정</legend>

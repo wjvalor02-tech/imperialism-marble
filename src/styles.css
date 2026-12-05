@@ -1085,7 +1085,7 @@ button.toast span { margin-left: 10px; opacity: .8; }
 .fx-FRANCE .fx-p { animation: coin 2s ease-out forwards; animation-delay: calc(var(--i) * .15s); }
 @keyframes coin { 0% { opacity: 0; transform: translate(calc(-50% + (var(--i) - 2.5) * calc(var(--tw) * 0.112)), 20%) scale(.5); } 25% { opacity: 1; } 100% { opacity: 0; transform: translate(calc(-50% + (var(--i) - 2.5) * calc(var(--tw) * 0.112)), -250%) scale(1); } }
 /* 독일 세계 정책: 내려앉는 독수리, 도발은 칼과 흔들림 */
-.fx-GERMANY, .fx-provoke { animation: shake .5s ease-in-out 2; }
+.fx-GERMANY, .fx-provoke { animation: shake .5s ease-in-out 2, fxGlow 2.4s ease-out forwards; }
 .fx-GERMANY .fx-p, .fx-provoke .fx-p { font-size: calc(var(--tw) * 0.350); animation: swoop 2.2s ease-out forwards; }
 .fx-provoke { box-shadow: 0 0 0 calc(var(--tw) * 0.035) #c8372d, 0 0 calc(var(--tw) * 0.140) #c8372d; }
 @keyframes swoop { 0% { opacity: 0; transform: translate(-50%, -200%) scale(1.6); } 30% { opacity: 1; transform: translate(-50%, -50%) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; } }
@@ -1095,3 +1095,7 @@ button.toast span { margin-left: 10px; opacity: .8; }
 .fx-buyout .fx-p { animation: coin 2s ease-out forwards; animation-delay: calc(var(--i) * .2s); }
 .fx-buyout .fx-p:first-child { font-size: calc(var(--tw) * 0.350); animation: swoop 2.2s ease-out forwards; }
 @media (prefers-reduced-motion: reduce) { .tile-fx { display: none; } }
+
+/* 관리 화면: 게임 끝내기 */
+.end-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin: .4rem 0 .8rem; }
+.end-bar b { color: #8a1c14; }

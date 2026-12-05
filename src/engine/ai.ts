@@ -100,7 +100,8 @@ export function chooseAiAction(s: GameState, me: PlayerId, rand: () => number = 
     }
     case 'DEFENSE_PROMPT': {
       const worth = s.colonies[pd.colonyId].invested >= 60 || s.colonies[pd.colonyId].stage >= 2;
-      const ok = canApply(s, { type: 'RESPOND_DEFENSE', defend: true }) && p.money >= 200 + 30;
+      const card = p.heldCards.find((c) => keyById(c).effect === 'DEFENSE');
+      const ok = !!card && canApply(s, { type: 'RESPOND_DEFENSE', defend: true }) && p.money >= (keyById(card).cost ?? 0) + 30;
       return { type: 'RESPOND_DEFENSE', defend: worth && ok };
     }
     case 'BUYOUT_CHOOSE': {

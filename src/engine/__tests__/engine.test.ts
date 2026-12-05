@@ -301,7 +301,7 @@ describe('황금열쇠: 전쟁·방어·파괴·매각·동맹', () => {
     getPlayer(s, 'UK').heldCards = [keyId('WAR')];
     s = act(s, { type: 'USE_KEY', cardId: keyId('WAR'), targetColonyId: 'india' });
     expect(s.colonies.india).toMatchObject({ owner: 'UK', stage: 3 });
-    expect(money(s, 'UK')).toBe(300);
+    expect(money(s, 'UK')).toBe(500 - 100); // 전쟁 비용 100만원
     s = act(s, { type: 'ACK' });
     expect(s.pending).toBeNull(); // 아직 영국 차례, 주사위 굴리기 전
     expect(s.currentIdx).toBe(0);
@@ -316,19 +316,24 @@ describe('황금열쇠: 전쟁·방어·파괴·매각·동맹', () => {
     expect(s.pending).toMatchObject({ type: 'DEFENSE_PROMPT', defender: 'FRANCE' });
     s = act(s, { type: 'RESPOND_DEFENSE', defend: true });
     expect(s.colonies.india.owner).toBe('FRANCE');
-    expect(money(s, 'UK')).toBe(300);
-    expect(money(s, 'FRANCE')).toBe(300);
+    expect(money(s, 'UK')).toBe(500 - 100);
+    expect(money(s, 'FRANCE')).toBe(500 - 50); // 방어 비용 50만원
     expect(getPlayer(s, 'FRANCE').heldCards).toEqual([]);
   });
 
-  it('중요시설 파괴는 단계를 1 낮춘다', () => {
+  it('중요시설 파괴는 단계를 2 낮춘다 (1단계뿐이면 1)', () => {
     let s = newGame();
     own(s, 'egypt', 'FRANCE', 4);
     getPlayer(s, 'UK').heldCards = [keyId('SABOTAGE')];
     s = act(s, { type: 'USE_KEY', cardId: keyId('SABOTAGE'), targetColonyId: 'egypt' });
-    expect(s.colonies.egypt.stage).toBe(3);
-    expect(s.colonies.egypt.invested).toBe(50 + 20 + 30 + 50);
-    expect(money(s, 'UK')).toBe(400);
+    expect(s.colonies.egypt.stage).toBe(2);
+    expect(s.colonies.egypt.invested).toBe(50 + 20 + 30);
+    expect(money(s, 'UK')).toBe(450);
+    let t = newGame();
+    own(t, 'egypt', 'FRANCE', 1);
+    getPlayer(t, 'UK').heldCards = [keyId('SABOTAGE')];
+    t = act(t, { type: 'USE_KEY', cardId: keyId('SABOTAGE'), targetColonyId: 'egypt' });
+    expect(t.colonies.egypt.stage).toBe(0);
   });
 
   it('베를린 회의: 주인 없는 아프리카 식민지만 가격대로 바로 확보', () => {
@@ -1097,5 +1102,17 @@ describe('조정 16: 독립 운동', () => {
     const max = lead - RULES.revoltLead + 1;
     expect(pass(3, max, 0, false).colonies.algeria.owner).toBeNull();
     expect(pass(3, max + 1, 0, false).colonies.algeria.owner).toBe('UK');
+  });
+});
+
+describe('조정 17: 교사가 지금 게임 끝내기', () => {
+  it('결정 창이 떠 있어도 바로 점수 순위로 끝난다', () => {
+    let s = newGame();
+    s = roll2(s, 1, 2);
+    expect(s.pending).not.toBeNull();
+    s = act(s, { type: 'TIME_UP', now: true });
+    expect(s.phase).toBe('GAME_OVER');
+    expect(s.pending).toBeNull();
+    expect(s.endReason).toBe('TIME_UP');
   });
 });
