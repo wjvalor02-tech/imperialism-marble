@@ -53,7 +53,7 @@ export default function DebtView({ game, d }: { game: GameState; d: Extract<Pend
       )}
       <div className="btn-row">
         <button className="btn primary big" disabled={!enough || !!pick} onClick={() => dispatch({ type: 'PAY_DEBT' })}>{won(total)} 납부</button>
-        {!enough && !pick && game.settings.noBankruptcy && <button className="btn danger big" onClick={() => askConfirm(`모자란 ${won(total - p.money)}을 국제은행에서 빌려 내고 '국제은행 관리'를 받을까요? 빚을 다 갚을 때까지 새 식민지를 확보할 수 없고, 끝날 때 남은 빚 ${won(RULES.debtScorePer)}마다 점수 −1입니다.`, () => dispatch({ type: 'RECEIVERSHIP' }), '국제은행 관리 받기')}>국제은행 관리 받기 <small>{won(total - p.money)} 빌림</small></button>}
+        {!enough && !pick && game.settings.noBankruptcy && <button className="btn danger big" onClick={() => askConfirm(`모자란 ${won(total - p.money)}을 국제은행에서 빌려 내고 '국제은행 관리'를 받을까요? 빚을 다 갚을 때까지 새 식민지를 확보할 수 없고, 남은 빚은 끝날 때 자금 점수에서 빠집니다.`, () => dispatch({ type: 'RECEIVERSHIP' }), '국제은행 관리 받기')}>국제은행 관리 받기 <small>{won(total - p.money)} 빌림</small></button>}
         {!enough && !pick && !game.settings.noBankruptcy && <button className="btn danger big" onClick={() => askConfirm(josa(`${nationName(p.id)}이(가) 파산을 선언할까요? 식민지는 모두 국제은행으로 돌아가고 되돌릴 수 없습니다.`), () => dispatch({ type: 'DECLARE_BANKRUPTCY' }), '파산 선언')}>파산 선언</button>}
       </div>
     </>

@@ -27,9 +27,17 @@ export const RULES = {
   mortgageRatio: 0.5,          // 식민지 담보 대출: 투자액의 50%를 받음 (담보 중에는 무역대금·수입·개발 없음)
   mortgageInterest: 0.1,       // 담보를 되찾을 때 받은 돈 + 10%
   noBankruptcy: true,          // 파산 대신 '국제은행 관리(채무국)'로 계속 참여
-  debtScorePer: 100,           // 끝날 때 남은 빚 100만원마다 식민지 점수 −1
+  cashPerPoint: 50,            // 조정 15: 승리 점수에 자금 점수 = (현금 − 남은 빚) ÷ 50만원 (내림). 빚이 더 많으면 음수
   catchUpBonus: 50,            // 조정 11: 후발 제국 지원 — 출발을 지날 때 1위와 점수 차 1점마다 catchUpPerPoint (최대 50만원)
   catchUpPerPoint: 10,
+  // 조정 16: 식민지 통치 비용 — 출발을 지날 때 식민지(파쇼다 제외)가 upkeepFree곳을 넘으면, 넘는 1곳마다 upkeepPer만원
+  upkeepFree: 4,
+  upkeepPer: 15,
+  // 조정 16: 독립 운동 — 출발을 지날 때 식민지가 revoltFrom곳 이상이면 주사위 1개를 굴려
+  // (식민지 수 − revoltFrom + 1) 이하가 나오면 가장 덜 개발된 식민지가 독립해 주인 없는 땅이 된다
+  revoltFrom: 6,
+  // 조정 16: 1위가 2위보다 revoltLead점 이상 앞서면, 앞선 점수만큼 독립 운동이 더 잘 일어난다 (0이면 끔)
+  revoltLead: 2,
   monopolyMultiplier: 1.5,     // 지역 독점: 한 대륙 식민지의 과반(아프리카 5·아시아 3·오세아니아 3곳)을 가지면 그 대륙 무역대금 1.5배 (조정 11: 3곳 → 과반)
   // 조정 11: 역사 보너스 — 영국·프랑스는 실제 자기 식민지 1곳당 own점, 독일·미국은 영국·프랑스의 실제 식민지를 차지한 1곳당 block점
   // (저지할 수 있는 곳이 11곳으로 영국 6·프랑스 5곳보다 많아 own을 더 크게 둠 — 시뮬레이션 참고)
@@ -43,11 +51,16 @@ export const RULES = {
   skillGermanyDiscount: 0.3,   // 독일 세계 정책: 주인 없는 땅 확보 가격 할인
   // 독일 세계 정책은 빈 땅이 skillGermanyEmptyMax곳 이하로 남으면 '도발'로 자동 전환 (조정 13)
   skillGermanyEmptyMax: 2,
-  provokeMaxStage: 1,          // 도발 대상: 개발 0~1단계 식민지
+  provokeMaxStage: 2,          // 도발 대상: 개발 0~2단계 식민지 (조정 14: 1 → 2)
   provokeCompensation: 15,     // 상대가 타협하면 독일에 주는 보상금 (독일은 대금 면제)
   provokeTollPenalty: 3,       // 대결에서 지면 무역대금 배수
-  provokeHomeBonus: 1,         // 지키는 쪽 눈에 항상 더하는 수
+  provokeHomeBonus: 0,         // 지키는 쪽 눈에 항상 더하는 수 (조정 14: 1 → 0, 비기면 독일 승리)
   provokeAllyBonus: 1,         // 상대가 다른 나라와 동맹 중이면 상대 눈에 더하는 수
+  // 조정 15: 식민지 매입 협정 (합의제) — 식민지의 80% 이상에 주인이 생긴 뒤, 남의 식민지에 서서 무역대금을 낸 다음
+  // 투자액 × (buyoutOffers 중 하나)를 제안하고, 주인이 받아들이면 사 온다. 나라마다 제안 buyoutTries번까지
+  buyoutOffers: [1.5, 2, 3],
+  buyoutOwnedRatio: 0.8,
+  buyoutTries: 3,
   skillUsaRefund: 0.5,         // 미국 달러 외교: 전액 낸 무역대금 중 국제은행이 돌려주는 비율
   decisionTimeSec: 60,         // 조정 11: 결정마다 제한시간(초). 지나면 기본 선택으로 자동 진행 (0 = 끔)
   // 승리 조건(확정): ① 한 나라만 남으면 즉시 승리
@@ -65,9 +78,16 @@ const pctText = (x: number) => `${Math.round(x * 100)}%`;
 /** 독일 세계 정책의 후반 효과: 빈 땅이 거의 없어지면 다른 열강의 식민지를 두고 충돌한다 */
 export const GERMANY_PROVOKE: NationSkill = {
   name: '세계 정책(도발)',
-  effect: `다른 나라의 개발 0~${RULES.provokeMaxStage}단계 식민지에 도착하면 도발할 수 있다. 상대가 타협하면 보상금 ${RULES.provokeCompensation}만원을 받고 대금을 내지 않는다. 거부하면 주사위 대결: 독일의 눈이 '상대 눈 + ${RULES.provokeHomeBonus} + 개발 단계'(상대가 다른 나라와 동맹 중이면 +${RULES.provokeAllyBonus})보다 크면 식민지를 빼앗고, 아니면 대금을 ${RULES.provokeTollPenalty}배로 낸다. 같은 나라를 연달아 도발할 수 없다.`,
+  effect: `다른 나라의 개발 0~${RULES.provokeMaxStage}단계 식민지에 도착하면 도발할 수 있다. 상대가 타협하면 보상금 ${RULES.provokeCompensation}만원을 받고 대금을 내지 않는다. 거부하면 주사위 대결: 독일의 눈이 '상대 눈 + 개발 단계'(상대가 다른 나라와 동맹 중이면 +${RULES.provokeAllyBonus}) 이상이면 식민지를 빼앗고, 아니면 대금을 ${RULES.provokeTollPenalty}배로 낸다.`,
   history: '독일은 모로코를 두고 프랑스와 두 차례 충돌했다. 1차(1905) 때는 외교적으로 고립되었고, 2차(1911) 때는 프랑스의 모로코 지배를 인정하는 대신 프랑스령 콩고의 일부를 얻었다.',
   reflect: '두 나라가 모로코를 두고 다툴 때, 모로코 사람들의 뜻은 누가 물었을까?',
+};
+/** 식민지 매입 협정 (조정 14) */
+export const BUYOUT_INFO = {
+  name: '식민지 매입 협정',
+  rule: '주인이 받아들여야 성립한다',
+  history: '열강은 돈을 주고 식민지를 넘겨받기도 했다. 1898년 미국은 2,000만 달러를 주고 에스파냐에게서 필리핀을, 1899년 독일은 캐롤라인·마리아나 제도를 사들였다.',
+  reflect: '돈으로 주인이 바뀐 땅에서, 그곳 사람들은 무엇을 고를 수 있었을까?',
 };
 export const NATION_SKILLS: Record<PlayerNation, NationSkill> = {
   UK: {

@@ -20,6 +20,9 @@ export interface Settings {
   diceChoice: boolean; // 주사위 2개: 합계 또는 한 개만큼 이동할지 고름
   lapSummary: boolean; // 출발을 지날 때 한 바퀴 결산 창
   historyBonus: boolean; // 역사 보너스 점수 사용
+  colonyRevolt?: boolean; // 독립 운동 (조정 16, 없으면 예전 규칙)
+  colonyUpkeep?: boolean; // 식민지 통치 비용 (조정 16, 없으면 예전 규칙)
+  cashScore?: boolean; // 승리 점수에 자금 점수(현금 − 빚)를 더함 (조정 15, 없으면 예전 규칙)
   nationSkills: boolean; // 국가 스킬 사용
   decisionTimeSec: number; // 결정 제한시간(초), 0 = 끔
   moveChoices: number; // 나라마다 '주사위 하나만큼 이동'을 쓸 수 있는 횟수 (이동 선택권)
@@ -41,13 +44,14 @@ export interface PlayerState {
   receivership?: boolean; // 국제은행 관리 중(채무국): 빚을 다 갚을 때까지 새 식민지 확보 불가
   moveChoicesLeft?: number; // 남은 이동 선택권
   skillCd?: number; // 국가 스킬을 다시 쓰기까지 남은 자기 차례 수 (0 = 준비됨)
+  buyoutTries?: number; // 매입 협정을 제안한 횟수
   lastProvoked?: PlayerId; // 독일: 마지막으로 도발한 나라 (연달아 도발 금지)
   skillUsed?: number; // 국가 스킬을 쓴 횟수 (첫 사용 때 성찰 문구)
   // 한 바퀴 결산용: 이번 바퀴 시작 때 돈, 이번 바퀴에 받은/낸 무역대금, 마지막 출발 통과 내역
   lapStart?: number;
   lapTollIn?: number;
   lapTollOut?: number;
-  lapReport?: { colonies: number; income: number; toll: number; repay: number; bonus: number; mortgagePaid: number };
+  lapReport?: { colonies: number; income: number; toll: number; repay: number; bonus: number; mortgagePaid: number; upkeep?: number; revolt?: string };
 }
 
 export interface ColonyState {
@@ -96,11 +100,14 @@ export type Pending =
       charges?: Charge[]; // 확인 시 납부
       then: Continuation;
       kind?: 'lap'; // 한 바퀴 결산
+      duel?: { a: PlayerId; d: PlayerId; ga: number; dd: number; plus: number; win: boolean }; // 도발 주사위 대결 연출
     }
   | { type: 'KEY_DRAWN'; cardId: string; kept: boolean; result?: string } // result: 바로 쓰인 카드의 결과 한 줄
   | { type: 'KEY_CHOICE'; cardIds: [string, string] }
   | { type: 'QUIZ'; quizId: string }
   | { type: 'DEFENSE_PROMPT'; attacker: PlayerId; defender: PlayerId; colonyId: string }
+  | { type: 'BUYOUT_CHOOSE'; colonyId: string; owner: PlayerId; then: Continuation } // 매입 협정: 값을 고르는 중 (무역대금은 이미 냄)
+  | { type: 'BUYOUT_RESPONSE'; buyer: PlayerId; owner: PlayerId; colonyId: string; price: number; then: Continuation } // 주인이 수락/거절
   | { type: 'PROVOKE_PROMPT'; attacker: PlayerId; defender: PlayerId; colonyId: string; toll: number } // 독일의 도발에 상대가 타협/거부
   | { type: 'ALLIANCE_PROMPT'; from: PlayerId; to: PlayerId }
   | { type: 'DEBT'; debtor: PlayerId; charges: Charge[]; then: Continuation }
@@ -120,6 +127,7 @@ export interface LogEntry {
   from?: Account;
   to?: Account;
   amount?: number;
+  tile?: number; // 이 기록이 일어난 칸 (스킬 연출 위치)
   secret?: boolean; // 황금열쇠 내용이 드러나는 기록 → 공개 화면(최근 사건)에서는 숨김
 }
 
@@ -133,7 +141,7 @@ export interface RankRow {
   stages: number; // 식민화 단계 합
   fashoda: boolean;
   history: number; // 역사 보너스 점수
-  debtPenalty: number; // 빚 감점
+  cashPoints: number; // 자금 점수 = (현금 − 빚) ÷ cashPerPoint
   score: number; // 식민지 점수 (승리 기준)
   bankrupt: boolean;
 }
@@ -183,6 +191,10 @@ export type Action =
   | { type: 'USE_KEY'; cardId: string; targetColonyId?: string; targetPlayer?: PlayerId }
   | { type: 'RESPOND_DEFENSE'; defend: boolean }
   | { type: 'PROVOKE' } // 무역대금을 내는 대신 도발 (독일)
+  | { type: 'TOLL_AND_PROPOSE' } // 무역대금을 내고 그 식민지의 매입 협정을 제안하러 감
+  | { type: 'BUYOUT_OFFER'; price: number } // 제안할 값 (BUYOUT_CHOOSE에서)
+  | { type: 'BUYOUT_CANCEL' } // 제안하지 않음 (시도 횟수를 쓰지 않음)
+  | { type: 'RESPOND_BUYOUT'; accept: boolean }
   | { type: 'RESPOND_PROVOKE'; concede: boolean }
   | { type: 'RESPOND_ALLIANCE'; accept: boolean }
   | { type: 'SELL_FOR_DEBT'; colonyId: string }

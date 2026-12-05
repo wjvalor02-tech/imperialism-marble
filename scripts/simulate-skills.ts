@@ -17,7 +17,7 @@ console.log(`1위 비율 표준오차 약 ±${(Math.sqrt(0.1875 / GAMES) * 100).
 for (const turns of (process.env.TURNS ?? '72,120').split(',').map(Number)) {
   for (const nationSkills of (process.env.ONLY_ON ? [true] : [false, true])) {
     const win: Record<string, number> = {}, used: Record<string, number> = {}, score: Record<string, number> = {};
-    const duel = { 도발: 0, 타협: 0, 성공: 0, 실패: 0, 전환차례: 0 };
+    const duel = { 도발: 0, 타협: 0, 성공: 0, 실패: 0, 전환차례: 0, 매입제안: 0, 매입성립: 0 };
     for (let g = 0; g < GAMES; g++) {
       let seed = g * 7919 + 13;
       const r = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
@@ -31,6 +31,8 @@ for (const turns of (process.env.TURNS ?? '72,120').split(',').map(Number)) {
         if (n.provokeOn && !s.provokeOn) duel.전환차례 += s.turn;
         s = n;
       }
+      duel.매입제안 += s.log.filter((l) => l.text.startsWith('📜 매입 협정 제안')).length;
+      duel.매입성립 += s.log.filter((l) => l.text.startsWith('🤝 매입 협정:')).length;
       const rank = computeRanking(s);
       win[rank[0].id] = (win[rank[0].id] ?? 0) + 1;
       for (const x of rank) score[x.id] = (score[x.id] ?? 0) + x.score;

@@ -3,6 +3,7 @@ import { currentPlayer } from '../../engine/selectors';
 import type { GameState, PlayerId } from '../../engine/types';
 import CenterPanel from './CenterPanel';
 import PieceLayer from './PieceLayer';
+import TileFx from './TileFx';
 import Tile from './Tile';
 
 interface Props {
@@ -30,6 +31,7 @@ export default function Board({ game, shown, disp, rolling, busy, walker, onTile
           />
         ))}
         <CenterPanel game={game} shown={shown} rolling={rolling} busy={busy} />
+        <TileFx game={game} />
         <PieceLayer game={game} disp={disp} activeId={active} walker={walker} />
       </div>
     </div>

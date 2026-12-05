@@ -2,7 +2,7 @@
 import { BOARD, COLONIES, earnsHistoryBonus, RULES, SPECIAL_TILES } from '../data/gameData';
 import { QUIZZES } from '../data/quiz';
 import { canApply, redeemCost } from './reducer';
-import { canProvoke, colonyToll, getPlayer, provokeDefense, provokePhase, isAllied, keyById, ownedColonies, skillBuyPrice, skillDevelopCost, skillReady } from './selectors';
+import { buyoutBlock, buyoutOffers, canProvoke, colonyPoints, colonyToll, getPlayer, provokeDefense, provokePhase, provokeWins, isAllied, keyById, ownedColonies, skillBuyPrice, skillDevelopCost, skillReady } from './selectors';
 import type { Action, GameState, PlayerId } from './types';
 
 const RESERVE = 60; // 무역대금·통행료에 대비해 남겨 두는 돈
@@ -73,6 +73,11 @@ export function chooseAiAction(s: GameState, me: PlayerId, rand: () => number = 
       return { type: 'DEVELOP_MANY', colonyIds: picked, skill };
     }
     case 'PAY_TOLL': {
+      // 매입 협정: 상대가 받아들일 만한 값(상대가 잃는 점수 + 웃돈)이 나에게도 이득일 때만
+      if (buyoutBlock(s) === null) {
+        const offer = aiBuyoutOffer(s, me, pd.colonyId);
+        if (offer && p.money - pd.amount - offer >= RESERVE * 1.5) return { type: 'TOLL_AND_PROPOSE' };
+      }
       if (canProvoke(s)) {
         const w = provokeChance(s, pd.colonyId);
         // 상대가 거부해도 그냥 내는 것보다 나을 때 (지면 2배를 낼 돈도 있어야)
@@ -98,6 +103,12 @@ export function chooseAiAction(s: GameState, me: PlayerId, rand: () => number = 
       const ok = canApply(s, { type: 'RESPOND_DEFENSE', defend: true }) && p.money >= 200 + 30;
       return { type: 'RESPOND_DEFENSE', defend: worth && ok };
     }
+    case 'BUYOUT_CHOOSE': {
+      const offer = aiBuyoutOffer(s, me, pd.colonyId);
+      return offer && p.money >= offer ? { type: 'BUYOUT_OFFER', price: offer } : { type: 'BUYOUT_CANCEL' };
+    }
+    case 'BUYOUT_RESPONSE':
+      return { type: 'RESPOND_BUYOUT', accept: aiAcceptsBuyout(s, me, pd.colonyId, pd.price) };
     case 'PROVOKE_PROMPT': {
       // 거부했을 때 기대값(식민지를 잃을 위험 대 2배 대금)이 보상금보다 나쁘면 타협
       const w = provokeChance(s, pd.colonyId);
@@ -154,6 +165,8 @@ export function timeoutAction(s: GameState): Action {
     case 'KEY_CHOICE': return { type: 'CHOOSE_KEY', cardId: pd.cardIds[0] };
     case 'DEFENSE_PROMPT': return { type: 'RESPOND_DEFENSE', defend: false };
     case 'PROVOKE_PROMPT': return { type: 'RESPOND_PROVOKE', concede: false };
+    case 'BUYOUT_CHOOSE': return { type: 'BUYOUT_CANCEL' };
+    case 'BUYOUT_RESPONSE': return { type: 'RESPOND_BUYOUT', accept: false };
     case 'ALLIANCE_PROMPT': return { type: 'RESPOND_ALLIANCE', accept: false };
     case 'DEBT': return chooseAiAction(s, pd.debtor);
     default: return { type: 'ACK' };
@@ -188,11 +201,22 @@ function bestMove(s: GameState, me: PlayerId, options: number[], skillOptions: n
   if (navy !== undefined && value(navy) - value(sum) >= 15 && value(navy) >= value(pick)) return { type: 'MOVE_CHOOSE', steps: navy, skill: true };
   return { type: 'MOVE_CHOOSE', steps: pick };
 }
+/** 매입 제안을 받은 AI: 받는 돈의 자금 점수가 잃는 식민지 점수 + 앞으로 받을 무역대금 값어치보다 크면 수락 */
+function aiAcceptsBuyout(s: GameState, me: PlayerId, colonyId: string, price: number): boolean {
+  const lose = colonyPoints(s, me, colonyId) * RULES.cashPerPoint + tollOf(s, colonyId) * 2;
+  return price >= lose;
+}
+/** AI가 낼 제안값: 상대 AI가 받아들일 가장 낮은 값 중, 나에게도 이득인 것 (없으면 null) */
+function aiBuyoutOffer(s: GameState, me: PlayerId, colonyId: string): number | null {
+  const gain = colonyPoints(s, me, colonyId) * RULES.cashPerPoint + tollOf(s, colonyId) * 3; // 내가 얻는 점수 + 앞으로 받을 대금
+  const owner = s.colonies[colonyId].owner!;
+  return buyoutOffers(s, colonyId).find((x) => aiAcceptsBuyout(s, owner, colonyId, x) && x <= gain) ?? null;
+}
 /** 도발 대결에서 독일이 이길 확률 */
 function provokeChance(s: GameState, colonyId: string): number {
   const plus = provokeDefense(s, colonyId);
   let win = 0;
-  for (let g = 1; g <= 6; g++) for (let d = 1; d <= 6; d++) if (g > d + plus) win++;
+  for (let g = 1; g <= 6; g++) for (let d = 1; d <= 6; d++) if (provokeWins(g, d, plus)) win++;
   return win / 36;
 }
 /** AI가 보는 식민지의 값어치(만원): 투자액 + 점수 1점당 20 */

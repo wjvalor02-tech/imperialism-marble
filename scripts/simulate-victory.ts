@@ -1,6 +1,6 @@
 // 승리 기준을 바꾸면 어떻게 되는지 비교하는 시뮬레이션. 실행: npx tsx scripts/simulate-victory.ts
 // 게임 규칙·AI는 그대로 두고, 30분(72차례)이 끝난 시점의 순위만 여러 기준으로 다시 매긴다.
-import { COLONIES, GOLDEN_KEYS } from '../src/data/gameData';
+import { COLONIES, GOLDEN_KEYS, RULES } from '../src/data/gameData';
 import { chooseAiAction } from '../src/engine/ai';
 import { reduce } from '../src/engine/reducer';
 import { actorOf, assetRow, getPlayer } from '../src/engine/selectors';
@@ -8,9 +8,12 @@ import { createGame } from '../src/engine/setup';
 import type { Action, GameState, PlayerId } from '../src/engine/types';
 
 declare const process: { env: Record<string, string | undefined> };
+// 수치 실험용: TWEAK='{"buyoutMaxStage":-1}' 처럼 RULES 값을 바꿔 본다
+const TWEAK = JSON.parse(process.env.TWEAK ?? '{}');
 const GAMES = Number(process.env.GAMES ?? 1000);
 const MAX_TURNS = Number(process.env.MAX_TURNS ?? 72);
 const ALL: PlayerId[] = ['UK', 'FRANCE', 'GERMANY', 'USA'];
+Object.assign(RULES, TWEAK);
 // OLD_CARDS=1: 카드 개편 전 구성과 비교 (새 카드 3종 빼고, 대출 500만원, 착취는 식민지당 75만원 ≈ 평균 300만원)
 if (process.env.OLD_CARDS === '1') {
   const keep = GOLDEN_KEYS.filter((k) => !['RESISTANCE', 'OPEN_DOOR', 'BERLIN'].includes(k.effect));

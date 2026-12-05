@@ -17,7 +17,7 @@ export default function SkillChip({ game, player: p }: { game: GameState; player
   const k = skillInfo(game, p.id);
   const when = p.id === 'GERMANY' && provokePhase(game) ? '다른 나라 식민지의 무역대금을 내는 창' : WHEN[p.id];
   const ready = skillReady(game, p.id);
-  const state = ready ? '준비됨' : p.lap < RULES.skillFromLap ? `${RULES.skillFromLap}바퀴 뒤부터` : `${p.skillCd}차례 뒤`;
+  const state = ready ? (p.id === 'GERMANY' && provokePhase(game) ? '준비됨 · 남의 식민지 대금 낼 때' : '준비됨') : p.lap < RULES.skillFromLap ? `${RULES.skillFromLap}바퀴 뒤부터` : `${p.skillCd}차례 뒤`;
   return (
     <>
       <div className="pkeys">

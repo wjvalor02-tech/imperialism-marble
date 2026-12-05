@@ -14,7 +14,7 @@ export const GUIDE: GuidePage[] = [
     lead: '19세기 말 제국주의 열강이 되어 식민지를 차지하고 개발합니다. 끝난 뒤에는 그 땅에 살던 사람들의 입장에서 돌아봅니다.',
     items: [
       { icon: '🏆', title: '목표', text: `시간이 끝났을 때 식민지 점수가 가장 높은 나라가 이깁니다. (기본 ${RULES.timeLimitMinutes}분)` },
-      { icon: '🔢', title: '점수', text: `식민지 1곳 ${v.perColony}점 + 식민화 1단계마다 ${v.perStage}점 + 파쇼다 ${v.fashoda}점 + 역사 보너스. 남은 빚 ${RULES.debtScorePer}만원마다 1점이 깎입니다.` },
+      { icon: '🔢', title: '점수', text: `식민지 1곳 ${v.perColony}점 + 식민화 1단계마다 ${v.perStage}점 + 파쇼다 ${v.fashoda}점 + 역사 보너스 + 자금 점수(현금 − 빚, ${RULES.cashPerPoint}만원마다 1점).` },
       { icon: '💰', title: '시작 자금', text: `${RULES.startingMoney}만원으로 시작합니다.` },
     ],
   },
@@ -34,6 +34,7 @@ export const GUIDE: GuidePage[] = [
       { icon: '🚩', title: '주인 없는 땅', text: '가격을 내고 식민지로 확보할 수 있습니다.' },
       { icon: '🏗', title: '내 식민지', text: `회사 → 농장 → 광산 순서로 한 단계씩 개발합니다. 무역대금이 ${stages[0].toll}만원에서 ${stages[4].toll}만원 이상까지 오릅니다.` },
       { icon: '💸', title: '다른 나라의 식민지', text: '그 나라에 무역대금을 냅니다.' },
+      { icon: '🤝', title: '식민지 매입 협정', text: `식민지의 ${RULES.buyoutOwnedRatio * 100}% 이상에 주인이 생기면, 남의 식민지에 서서 대금을 낸 뒤 값을 제안해 사 올 수 있습니다. 상대가 받아들여야 하고, 제안은 나라마다 ${RULES.buyoutTries}번까지입니다.` },
       { icon: '🗺', title: '지역 독점', text: `한 대륙 식민지의 절반을 넘게 가지면 그 대륙의 무역대금이 ${RULES.monopolyMultiplier}배가 됩니다.` },
     ],
   },
@@ -65,6 +66,8 @@ export const GUIDE: GuidePage[] = [
     items: [
       { icon: '🏦', title: '담보와 매각', text: `식민지를 담보로 투자액의 ${RULES.mortgageRatio * 100}%를 빌리거나, 팔아서 돈을 마련합니다.` },
       { icon: '🤝', title: '국제은행 관리', text: '그래도 모자라면 빌려서 냅니다. 빚을 다 갚을 때까지 새 식민지는 확보할 수 없습니다.' },
+      { icon: '⚔', title: '식민지 통치 비용', text: `출발을 지날 때 식민지가 ${RULES.upkeepFree}곳을 넘으면, 넘는 1곳마다 ${RULES.upkeepPer}만원을 냅니다.` },
+      { icon: '✊', title: '독립 운동', text: `출발을 지날 때 식민지가 ${RULES.revoltFrom}곳 이상이거나 2위보다 ${RULES.revoltLead}점 이상 앞서 있으면 주사위를 굴립니다. 식민지가 많을수록, 점수 차가 클수록 잘 일어나며 가장 덜 개발된 식민지가 독립해 주인 없는 땅이 됩니다.` },
       { icon: '📈', title: '후발 제국 지원', text: `출발을 지날 때 1위와의 점수 차 1점마다 ${RULES.catchUpPerPoint}만원을 더 받습니다. (최대 ${RULES.catchUpBonus}만원)` },
       { icon: '💬', title: '게임이 끝나면', text: '성찰 활동을 합니다. 우리가 거둔 돈은 누구의 땀과 자원에서 나왔을까요?' },
     ],

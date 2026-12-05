@@ -1,18 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { COLONIES, GOLDEN_KEYS, SPECIAL_TILES } from '../../data/gameData';
+import { COLONIES, GOLDEN_KEYS, RULES, SPECIAL_TILES } from '../../data/gameData';
 import { QUIZZES } from '../../data/quiz';
 import { reduce } from '../reducer';
 import { nextRandom } from '../rng';
-import { computeRanking, getPlayer, skillReady } from '../selectors';
-import { timeoutAction } from '../ai';
+import { buyoutBlock, computeRanking, getPlayer, provokeBlock, skillReady } from '../selectors';
+import { chooseAiAction, timeoutAction } from '../ai';
 import { createGame } from '../setup';
 import type { Action, GameState, PlayerId } from '../types';
 
 const ALL: PlayerId[] = ['UK', 'FRANCE', 'GERMANY', 'USA'];
 // 테스트는 원래 규칙 수치(주사위 1개, 500만원, 식민지 수입·개발 수 제한·더블 없음)로 시나리오를 검증한다
-const BASE = { diceCount: 1, startingMoney: 500, colonyIncome: 0, startDevelopLimit: 0, doubleRollAgain: false, diceChoice: false, noBankruptcy: false, catchUpBonus: 0, lapSummary: false, historyBonus: false, nationSkills: false };
+const BASE = { diceCount: 1, startingMoney: 500, colonyIncome: 0, startDevelopLimit: 0, doubleRollAgain: false, diceChoice: false, noBankruptcy: false, catchUpBonus: 0, lapSummary: false, historyBonus: false, nationSkills: false, cashScore: false, colonyUpkeep: false, colonyRevolt: false };
 // 새 규칙(주사위 2개, 더블, 식민지 수입, 1곳 개발) 시나리오용
-const NEW = { startingMoney: 500, diceChoice: false, catchUpBonus: 0, lapSummary: false, historyBonus: false, nationSkills: false };
+const NEW = { startingMoney: 500, diceChoice: false, catchUpBonus: 0, lapSummary: false, historyBonus: false, nationSkills: false, cashScore: false, colonyUpkeep: false, colonyRevolt: false };
 const newGame = () => createGame(ALL, BASE, 42);
 const keyId = (effect: string, nth = 0) => GOLDEN_KEYS.filter((k) => k.effect === effect)[nth].id;
 
@@ -646,7 +646,7 @@ describe('기본 설정 (밸런스 조정 값)', () => {
 });
 
 describe('조정 9: 전략·역전·자금·파산', () => {
-  const G = { startingMoney: 500, diceChoice: true, catchUpBonus: 0, lapSummary: false, historyBonus: false, nationSkills: false };
+  const G = { startingMoney: 500, diceChoice: true, catchUpBonus: 0, lapSummary: false, historyBonus: false, nationSkills: false, cashScore: false, colonyUpkeep: false, colonyRevolt: false };
 
   it('주사위 고르기: 한 개만큼 이동할 수도 있고, 후보에 없는 칸 수는 거부', () => {
     let s = createGame(ALL, G, 3);
@@ -959,11 +959,13 @@ describe('조정 13: 세계 정책이 빈 땅 2곳 이하에서 도발로 전환
     expect(reduce(poor, { type: 'RESPOND_PROVOKE', concede: true })).toBe(poor);
   });
 
-  it('거부 후 대결: 지키는 쪽 +1 + 개발 단계, 이기면 빼앗고 지면 대금 3배', () => {
-    expect(duel(at(2, 0), 5, 3).colonies.algeria.owner).toBe('GERMANY');
-    expect(duel(at(2, 0), 4, 3).colonies.algeria.owner).toBe('FRANCE');
-    expect(duel(at(2, 1), 6, 3).colonies.algeria).toMatchObject({ owner: 'GERMANY', stage: 1 });
-    const lost = act(duel(at(2, 1), 5, 3), { type: 'ACK' });
+  it('거부 후 대결: 독일 눈이 상대 눈 + 개발 단계 이상이면(비기면 독일) 빼앗고, 지면 대금 3배', () => {
+    expect(duel(at(2, 0), 3, 3).colonies.algeria.owner).toBe('GERMANY');
+    expect(duel(at(2, 0), 2, 3).colonies.algeria.owner).toBe('FRANCE');
+    const won2 = duel(at(2, 1), 4, 3);
+    expect(won2.colonies.algeria).toMatchObject({ owner: 'GERMANY', stage: 1 });
+    expect(won2.pending).toMatchObject({ type: 'NOTICE', duel: { a: 'GERMANY', d: 'FRANCE', ga: 4, dd: 3, plus: 1, win: true } });
+    const lost = act(duel(at(2, 1), 3, 3), { type: 'ACK' });
     expect(lost.colonies.algeria.owner).toBe('FRANCE');
     expect(money(lost, 'GERMANY')).toBe(500 - 45); // 15 × 3
     expect(money(lost, 'FRANCE')).toBe(545);
@@ -973,13 +975,17 @@ describe('조정 13: 세계 정책이 빈 땅 2곳 이하에서 도발로 전환
   it('상대가 다른 나라와 동맹 중이면 상대 눈 +1', () => {
     const s = at(2, 0);
     s.alliances.push({ a: 'UK', b: 'FRANCE', endLap: 9 });
-    expect(duel(s, 5, 3).colonies.algeria.owner).toBe('FRANCE');
+    expect(duel(s, 3, 3).colonies.algeria.owner).toBe('FRANCE');
+    expect(duel(s, 4, 3).colonies.algeria.owner).toBe('GERMANY');
   });
 
-  it('2단계 이상·연속 도발·독일과 동맹·국제은행 관리 중에는 도발할 수 없다', () => {
+  it('3단계 이상·독일과 동맹·국제은행 관리 중에는 도발할 수 없고, 같은 나라를 다시 도발할 수는 있다', () => {
     const no = (s: GameState) => expect(reduce(s, { type: 'PROVOKE' })).toBe(s);
-    no(at(2, 2));
-    const again = at(2); getPlayer(again, 'GERMANY').lastProvoked = 'FRANCE'; no(again);
+    no(at(2, 3));
+    expect(provokeBlock(at(2, 3))).toContain('3단계');
+    expect(reduce(at(2, 2), { type: 'PROVOKE' })).not.toBe(at(2, 2));
+    const again = at(2); getPlayer(again, 'GERMANY').lastProvoked = 'FRANCE';
+    expect(act(again, { type: 'PROVOKE' }).pending).toMatchObject({ type: 'PROVOKE_PROMPT' });
     const ally = at(2); (ally.pending as { allied: boolean }).allied = true; no(ally);
     const debt = at(2); getPlayer(debt, 'GERMANY').receivership = true; no(debt);
   });
@@ -989,5 +995,107 @@ describe('조정 13: 세계 정책이 빈 땅 2곳 이하에서 도발로 전환
     expect(timeoutAction(act(s, { type: 'PROVOKE' }))).toEqual({ type: 'RESPOND_PROVOKE', concede: false });
     for (let k = 0; k < 2; k++) { s.pending = { type: 'BUY', colonyId: 'algeria' }; s = act(s, { type: 'SKIP' }); }
     expect(s.log.filter((l) => l.text.includes('전환'))).toHaveLength(1);
+  });
+});
+
+describe('조정 15: 자금 점수와 매입 협정(합의제)', () => {
+  const K = { startingMoney: 500, catchUpBonus: 0, lapSummary: false, historyBonus: false, nationSkills: false, cashScore: true };
+  /** 미국 차례, 프랑스의 알제리(1단계, 투자 30)에 대금을 내야 하는 상태. owned곳에 주인이 있음 (전체 18곳) */
+  const at = (owned = 15) => {
+    const s = createGame(ALL, K, 3);
+    s.currentIdx = ALL.indexOf('USA');
+    Object.keys(COLONIES).filter((c) => c !== 'algeria').slice(0, owned - 1).forEach((c) => own(s, c, 'UK', 0));
+    own(s, 'algeria', 'FRANCE', 1);
+    s.pending = { type: 'PAY_TOLL', colonyId: 'algeria', owner: 'FRANCE', amount: 15, baseAmount: 15, allied: false };
+    return s;
+  };
+
+  it('자금 점수: (현금 − 빚) ÷ 50만원, 내림', () => {
+    const s = createGame(ALL, K, 3);
+    getPlayer(s, 'UK').money = 349;
+    getPlayer(s, 'FRANCE').loan = 100;
+    const row = (id: PlayerId) => computeRanking(s).find((r) => r.id === id)!;
+    expect(row('UK').cashPoints).toBe(6);
+    expect(row('FRANCE').cashPoints).toBe(8);
+    expect(row('USA').score).toBe(10);
+  });
+
+  it('식민지 80% 이상에 주인이 생기기 전에는 열리지 않는다', () => {
+    expect(buyoutBlock(at(14))).toBe('');
+    expect(buyoutBlock(at(15))).toBeNull();
+  });
+
+  it('대금을 먼저 내고, 값을 제안해 상대가 받아들이면 사 온다', () => {
+    let s = act(at(), { type: 'TOLL_AND_PROPOSE' });
+    expect(money(s, 'USA')).toBe(485);
+    expect(s.pending).toMatchObject({ type: 'BUYOUT_CHOOSE', colonyId: 'algeria', owner: 'FRANCE' });
+    expect(reduce(s, { type: 'BUYOUT_OFFER', price: 77 })).toBe(s); // 정해진 값만
+    s = act(s, { type: 'BUYOUT_OFFER', price: 60 }); // 투자 30 × 2
+    expect(s.pending).toMatchObject({ type: 'BUYOUT_RESPONSE', price: 60 });
+    s = act(s, { type: 'RESPOND_BUYOUT', accept: true });
+    expect(s.colonies.algeria).toMatchObject({ owner: 'USA', stage: 1, invested: 60 });
+    expect(money(s, 'USA')).toBe(425);
+    expect(money(s, 'FRANCE')).toBe(575);
+  });
+
+  it('거절하면 그대로이고, 제안 횟수는 3번까지', () => {
+    let s = act(act(act(at(), { type: 'TOLL_AND_PROPOSE' }), { type: 'BUYOUT_OFFER', price: 45 }), { type: 'RESPOND_BUYOUT', accept: false });
+    expect(s.colonies.algeria.owner).toBe('FRANCE');
+    expect(getPlayer(s, 'USA').buyoutTries).toBe(1);
+    const used = at(); getPlayer(used, 'USA').buyoutTries = 3;
+    expect(buyoutBlock(used)).toContain('3번');
+    // 제안하지 않으면 횟수를 쓰지 않는다
+    const c = act(act(at(), { type: 'TOLL_AND_PROPOSE' }), { type: 'BUYOUT_CANCEL' });
+    expect(getPlayer(c, 'USA').buyoutTries ?? 0).toBe(0);
+  });
+
+  it('AI 주인은 받는 돈이 잃는 점수 값어치보다 클 때만 받아들인다', () => {
+    const s = act(act(at(), { type: 'TOLL_AND_PROPOSE' }), { type: 'BUYOUT_OFFER', price: 45 });
+    expect(chooseAiAction(s, 'FRANCE')).toEqual({ type: 'RESPOND_BUYOUT', accept: false }); // 2점 = 100만원 값어치
+    const t = act(act(at(), { type: 'TOLL_AND_PROPOSE' }), { type: 'BUYOUT_OFFER', price: 90 });
+    expect(chooseAiAction(t, 'FRANCE').type).toBe('RESPOND_BUYOUT');
+  });
+});
+
+describe('조정 16: 식민지 통치 비용', () => {
+  it('출발을 지날 때 식민지가 upkeepFree곳을 넘으면 넘는 1곳마다 upkeepPer만원', () => {
+    let s = createGame(ALL, { startingMoney: 500, diceChoice: false, catchUpBonus: 0, lapSummary: false, historyBonus: false, nationSkills: false, colonyIncome: 0, colonyRevolt: false }, 3);
+    const n = RULES.upkeepFree + 2;
+    Object.keys(COLONIES).slice(0, n).forEach((c) => own(s, c, 'UK', 0));
+    getPlayer(s, 'UK').position = 22;
+    s = roll2(s, 1, 2); // 출발 통과
+    expect(money(s, 'UK')).toBe(500 - s.settings.passStartToll - 2 * RULES.upkeepPer);
+  });
+});
+
+describe('조정 16: 독립 운동', () => {
+  const K = { startingMoney: 500, diceChoice: false, catchUpBonus: 0, lapSummary: false, historyBonus: false, nationSkills: false, colonyIncome: 0, colonyUpkeep: false };
+  /** 영국이 식민지 n곳(알제리만 0단계, 나머지 stage단계)을 가진 채 출발을 지나도록, 이동 뒤 독립 주사위가 face가 되게 */
+  const pass = (n: number, face: number, stage = 0, rivals = true) => {
+    const s = createGame(ALL, K, 3);
+    const ids = Object.keys(COLONIES).filter((c) => c !== 'algeria');
+    ids.slice(0, n - 1).forEach((c) => own(s, c, 'UK', stage));
+    // 점수 차가 생기지 않게 다른 나라에도 같은 수의 식민지를 준다 (rivals=false면 영국 단독 선두)
+    if (rivals) (['FRANCE', 'GERMANY', 'USA'] as const).forEach((id, k) => ids.slice(n - 1 + k * n, n - 1 + (k + 1) * n).forEach((c) => own(s, c, id, stage)));
+    own(s, 'algeria', 'UK', 0);
+    getPlayer(s, 'UK').position = 22;
+    for (let seed = 1; ; seed++) {
+      const [v1, n1] = nextRandom(seed); const [v2, n2] = nextRandom(n1); const [v3] = nextRandom(n2);
+      if (1 + Math.floor(v1 * 6) === 1 && 1 + Math.floor(v2 * 6) === 2 && 1 + Math.floor(v3 * 6) === face) { s.rngSeed = seed; break; }
+    }
+    return act(s, { type: 'ROLL_DICE' });
+  };
+  const f = RULES.revoltFrom;
+  it('식민지가 revoltFrom곳이면 주사위 1에서만, 가장 덜 개발된 식민지가 독립', () => {
+    expect(pass(f, 1).colonies.algeria.owner).toBeNull();
+    expect(pass(f, 2).colonies.algeria.owner).toBe('UK');
+    expect(pass(f - 1, 1).colonies.algeria.owner).toBe('UK'); // 한 곳 적으면 일어나지 않음
+  });
+  it('1위가 2위보다 revoltLead점 이상 앞서면 앞선 만큼 더 잘 일어난다', () => {
+    // 식민지 3곳(점수 3), 다른 나라는 0점 → 앞선 점수 3
+    const lead = 3;
+    const max = lead - RULES.revoltLead + 1;
+    expect(pass(3, max, 0, false).colonies.algeria.owner).toBeNull();
+    expect(pass(3, max + 1, 0, false).colonies.algeria.owner).toBe('UK');
   });
 });

@@ -1,6 +1,6 @@
 import { NATIONS } from '../../data/gameData';
 import { REGION } from '../tileInfo';
-import { allianceOf, assetRow, currentPlayer, keyById, keyTitle, monopolyRegions, nationName, ownedColonies, won } from '../../engine/selectors';
+import { allianceOf, assetRow, computeRanking, currentPlayer, keyById, keyTitle, monopolyRegions, nationName, ownedColonies, won } from '../../engine/selectors';
 import type { GameState } from '../../engine/types';
 import { useState } from 'react';
 import { useCardVisibility } from '../useCardVisibility';
@@ -21,9 +21,14 @@ export default function PlayerPanel({ game, canAct, onUseCard }: Props) {
   const [viewing, setViewing] = useState<{ owner: string; cardId: string } | null>(null);
   const cur = currentPlayer(game);
   const canSee = useCardVisibility(game);
+  // 실시간 순위: 게임 종료 때와 같은 기준(점수 → 현금 − 대출)으로 정렬. 순위 숫자는 점수만으로 (같은 점수는 같은 순위)
+  const order = computeRanking(game).map((r) => r.id);
+  const scores = Object.fromEntries(game.players.map((x) => [x.id, assetRow(game, x).score]));
+  const rankOf = (id: string) => 1 + game.players.filter((x) => !x.bankrupt && scores[x.id] > scores[id]).length;
+  const sorted = [...game.players].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
   return (
-    <aside className="players" aria-label="제국 현황">
-      {game.players.map((p) => {
+    <aside className="players" aria-label="제국 현황 (점수 순위 순)">
+      {sorted.map((p) => {
         const n = NATIONS[p.id];
         const row = assetRow(game, p);
         const isCur = p.id === cur.id;
@@ -31,6 +36,7 @@ export default function PlayerPanel({ game, canAct, onUseCard }: Props) {
         return (
           <section key={p.id} className={`pcard ${isCur ? 'current' : ''} ${p.bankrupt ? 'bankrupt' : ''}`} style={{ '--owner': n.color } as React.CSSProperties}>
             <header>
+              {!p.bankrupt && <span className={`prank r${rankOf(p.id)}`} title="실시간 점수 순위">{rankOf(p.id)}위</span>}
               <Flag id={p.id} size={26} />
               <h3>{n.name}</h3>
               {!p.bankrupt && <span className="pmoney">{won(p.money)}</span>}

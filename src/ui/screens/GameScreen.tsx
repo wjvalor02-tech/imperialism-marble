@@ -7,6 +7,7 @@ import ColonyModal from '../components/ColonyModal';
 import DecisionModal from '../components/DecisionModal';
 import HostPanel from '../components/HostPanel';
 import PlayerPanel from '../components/PlayerPanel';
+import SkillBurst from '../components/SkillBurst';
 import TopBar from '../components/TopBar';
 import { sound } from '../sound';
 import { ControlContext } from '../controlContext';
@@ -68,6 +69,7 @@ export default function GameScreen({ game }: { game: GameState }) {
         <Board game={game} shown={shown.current} disp={disp} rolling={rolling} busy={busy} walker={walker} onTile={(i) => { if (!game.pending && !busy) setTile(i); }} />
         <PlayerPanel game={shown.current} canAct={canAct} onUseCard={setCard} />
       </main>
+      <SkillBurst game={game} />
       {!busy && !host && <DecisionModal game={game} />}
       {tile !== null && !game.pending && <ColonyModal game={game} index={tile} onClose={() => setTile(null)} />}
       {card && canAct && <CardTargetModal game={game} cardId={card} onClose={() => setCard(null)} />}

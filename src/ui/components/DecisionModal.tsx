@@ -1,6 +1,6 @@
 import { COLONIES, NATIONS, RULES, SPECIAL_TILES } from '../../data/gameData';
 import { canApply } from '../../engine/reducer';
-import { canProvoke, currentPlayer, getPlayer, provokeDefense, provokePhase, skillInfo, josa, keyById, keyTitle, nationName, skillBuyPrice, skillDevelopCost, skillReady, skillRefund, tileName, won } from '../../engine/selectors';
+import { buyoutBlock, canProvoke, currentPlayer, provokeBlock, getPlayer, provokeDefense, provokePhase, skillInfo, josa, keyById, keyTitle, nationName, skillBuyPrice, skillDevelopCost, skillReady, skillRefund, tileName, won } from '../../engine/selectors';
 import type { GameState } from '../../engine/types';
 import { useState } from 'react';
 import { useGame } from '../../store/gameStore';
@@ -18,6 +18,7 @@ import RespondGate from './RespondGate';
 import StageTable from './StageTable';
 import StartDevelopView from './StartDevelopView';
 import MoveChoiceView from './MoveChoiceView';
+import BuyoutView from './BuyoutView';
 
 export default function DecisionModal({ game }: { game: GameState }) {
   const dispatch = useGame((s) => s.dispatch);
@@ -46,12 +47,13 @@ export default function DecisionModal({ game }: { game: GameState }) {
   );
 
   // 다른 나라가 확보·개발·지불 등을 고르는 중이면 큰 창 대신 게임판을 가리지 않는 작은 안내만 보여 준다
-  if (!mine && (['BUY', 'DEVELOP', 'START_DEVELOP', 'PAY_TOLL', 'DEBT', 'FASHODA_OFFER', 'MOVE_CHOICE'].includes(pd.type) || (pd.type === 'NOTICE' && pd.kind === 'lap'))) {
+  if (!mine && (['BUY', 'DEVELOP', 'START_DEVELOP', 'PAY_TOLL', 'DEBT', 'FASHODA_OFFER', 'MOVE_CHOICE', 'BUYOUT_CHOOSE'].includes(pd.type) || (pd.type === 'NOTICE' && pd.kind === 'lap'))) {
     const what = pd.type === 'BUY' ? `${COLONIES[pd.colonyId].name} 확보 여부를 고르는 중 (${won(COLONIES[pd.colonyId].price)})`
       : pd.type === 'DEVELOP' ? `${COLONIES[pd.colonyId].name} 식민화를 진행할지 고르는 중`
       : pd.type === 'START_DEVELOP' ? '출발 통과 — 개발할 식민지를 고르는 중'
       : pd.type === 'PAY_TOLL' ? `${tileName(p.position)} 무역대금 ${won(pd.amount)}을 ${nationName(pd.owner)}에 내는 중`
       : pd.type === 'DEBT' ? '자금이 부족해 돈을 마련하는 중'
+      : pd.type === 'BUYOUT_CHOOSE' ? `${COLONIES[pd.colonyId].name} 매입 협정 값을 고르는 중`
       : pd.type === 'MOVE_CHOICE' ? `주사위 ${game.lastRoll.join(' · ')} — 갈 곳을 고르는 중`
       : pd.type === 'NOTICE' ? `${pd.title} · ${pd.lines[pd.lines.length - 1].replace('📊 ', '')}`
       : '파쇼다 점령 여부를 고르는 중';
@@ -144,12 +146,19 @@ export default function DecisionModal({ game }: { game: GameState }) {
           </p>
           {pd.allied && <p className="m-note">동맹 중이라 {won(pd.baseAmount)}의 절반만 냅니다.</p>}
           {pd.then === 'DRAW_KEY' && <p className="m-note">🔑 대금을 낸 뒤 황금열쇠를 뽑습니다.</p>}
+          {provokeBlock(game) && <p className="m-note">✨ 세계 정책(도발)을 쓸 수 없습니다: {provokeBlock(game)}</p>}
+          {buyoutBlock(game) === null && <p className="m-note">🤝 대금을 낸 뒤 이 식민지를 사겠다고 제안할 수 있습니다. 상대가 받아들여야 성립합니다.</p>}
+          {buyoutBlock(game) && <p className="m-note">🤝 매입 협정을 맺을 수 없습니다: {buyoutBlock(game)}</p>}
           {!isF && pd.baseAmount > COLONIES[pd.colonyId].stages[game.colonies[pd.colonyId].stage].toll && <p className="m-note">🗺 {nationName(pd.owner)}의 지역 독점 — 대륙 식민지의 과반을 가져 무역대금 {RULES.monopolyMultiplier}배</p>}
           <div className="btn-row">
-            <button className="btn primary big" onClick={() => dispatch({ type: 'PAY_TOLL', useExempt: false })} autoFocus>지불</button>
             {canProvoke(game) && (
               <button className="btn gold big" onClick={() => dispatch({ type: 'PROVOKE' })}>
                 {skillName} <small>대금 대신 · 지면 {won(pd.amount * RULES.provokeTollPenalty)}</small>
+              </button>
+            )}
+            {buyoutBlock(game) !== '' && (
+              <button className="btn gold big" disabled={buyoutBlock(game) !== null} onClick={() => dispatch({ type: 'TOLL_AND_PROPOSE' })}>
+                🤝 대금 내고 매입 제안 <small>남은 제안 {RULES.buyoutTries - (p.buyoutTries ?? 0)}번</small>
               </button>
             )}
             {skill === 'USA' && (
@@ -158,6 +167,7 @@ export default function DecisionModal({ game }: { game: GameState }) {
               </button>
             )}
             {canExempt && <button className="btn gold big" onClick={() => dispatch({ type: 'PAY_TOLL', useExempt: true })}>면제권 사용</button>}
+            <button className="btn primary big" onClick={() => dispatch({ type: 'PAY_TOLL', useExempt: false })} autoFocus>지불</button>
           </div>
         </Modal>
       );
@@ -259,6 +269,21 @@ export default function DecisionModal({ game }: { game: GameState }) {
         </Modal>
       );
     }
+    case 'BUYOUT_CHOOSE':
+      return (
+        <Modal decision label="매입 협정 제안" tone="gold" wide>
+          {who}
+          <BuyoutView key={game.logSeq} game={game} pd={pd} />
+        </Modal>
+      );
+    case 'BUYOUT_RESPONSE':
+      return (
+        <Modal decision label="매입 협정 응답" tone="gold" wide>
+          <RespondGate key={game.logSeq} who={pd.owner} current={p.id}>
+            <BuyoutView game={game} pd={pd} />
+          </RespondGate>
+        </Modal>
+      );
     case 'PROVOKE_PROMPT': {
       const d = getPlayer(game, pd.defender);
       const plus = provokeDefense(game, pd.colonyId);
@@ -267,7 +292,7 @@ export default function DecisionModal({ game }: { game: GameState }) {
           <RespondGate key={game.logSeq} who={pd.defender} current={p.id}>
             <h2 className="m-title">{josa(`${nationName(pd.attacker)}이(가) ${COLONIES[pd.colonyId].name}을(를) 두고 도발했습니다!`)}</h2>
             <p className="m-line"><b>타협:</b> {won(RULES.provokeCompensation)}을 주고 식민지를 지킵니다. 무역대금은 받지 못합니다.</p>
-            <p className="m-line"><b>거부:</b> 주사위 대결입니다. {nationName(pd.attacker)}의 눈이 {josa(`${nationName(pd.defender)}의 눈${plus ? ` + ${plus}` : ''}`)}보다 크면 식민지를 빼앗기고, 아니면 대금 {won(pd.toll * RULES.provokeTollPenalty)}을 받습니다.</p>
+            <p className="m-line"><b>거부:</b> 주사위 대결입니다. {nationName(pd.attacker)}의 눈이 {josa(`${nationName(pd.defender)}의 눈${plus ? ` + ${plus}` : ''}`)} 이상이면(비겨도) 식민지를 빼앗기고, 아니면 대금 {won(pd.toll * RULES.provokeTollPenalty)}을 받습니다.</p>
             <div className="btn-row">
               <button className="btn primary big" disabled={d.money < RULES.provokeCompensation} onClick={() => dispatch({ type: 'RESPOND_PROVOKE', concede: true })}>타협한다 <small>−{won(RULES.provokeCompensation)}</small></button>
               <button className="btn big" onClick={() => dispatch({ type: 'RESPOND_PROVOKE', concede: false })}>거부한다 <small>주사위 대결</small></button>

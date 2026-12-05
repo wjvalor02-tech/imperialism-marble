@@ -46,6 +46,7 @@ export const currentPlayer = (s: GameState) => s.players[s.currentIdx];
 export function actorOf(s: GameState): PlayerId {
   const pd = s.pending;
   if (pd?.type === 'DEFENSE_PROMPT' || pd?.type === 'PROVOKE_PROMPT') return pd.defender;
+  if (pd?.type === 'BUYOUT_RESPONSE') return pd.owner;
   if (pd?.type === 'ALLIANCE_PROMPT') return pd.to;
   if (pd?.type === 'DEBT') return pd.debtor;
   return currentPlayer(s).id;
@@ -74,15 +75,56 @@ export function provokeDefense(s: GameState, colonyId: string): number {
   const allied = s.players.some((x) => x.id !== c.owner && x.id !== 'GERMANY' && !x.bankrupt && isAllied(s, c.owner!, x.id));
   return c.stage + RULES.provokeHomeBonus + (allied ? RULES.provokeAllyBonus : 0);
 }
-/** 독일이 지금(대금을 낼 차례에) 도발할 수 있는지 */
-export function canProvoke(s: GameState): boolean {
+/**
+ * 독일이 지금(대금을 낼 차례에) 도발할 수 없는 이유. 쓸 수 있으면 null,
+ * 스킬이 아직 준비되지 않았거나 도발 단계가 아니면 '' (버튼 자체를 보이지 않음)
+ */
+export function provokeBlock(s: GameState): string | null {
   const pd = s.pending;
   const p = currentPlayer(s);
-  if (pd?.type !== 'PAY_TOLL' || p.id !== 'GERMANY' || p.receivership || pd.allied || !skillReady(s, p.id) || !provokePhase(s)) return false;
-  const c = s.colonies[pd.colonyId]; // 파쇼다는 대상이 아님
-  if (!c || c.stage > RULES.provokeMaxStage) return false;
-  const rivals = s.players.filter((x) => x.id !== p.id && !x.bankrupt).length;
-  return rivals < 2 || p.lastProvoked !== pd.owner;
+  if (pd?.type !== 'PAY_TOLL' || p.id !== 'GERMANY' || !skillReady(s, p.id) || !provokePhase(s)) return '';
+  const c = s.colonies[pd.colonyId];
+  if (!c) return '파쇼다는 도발할 수 없습니다';
+  if (p.receivership) return '국제은행 관리 중에는 도발할 수 없습니다';
+  if (pd.allied) return '동맹국의 식민지는 도발할 수 없습니다';
+  if (c.stage > RULES.provokeMaxStage) return `개발 ${RULES.provokeMaxStage}단계까지인 식민지만 도발할 수 있습니다 (이곳은 ${c.stage}단계)`;
+  return null;
+}
+export const canProvoke = (s: GameState) => provokeBlock(s) === null;
+/** 대결에서 독일이 이기는지: 독일 눈 ≥ 상대 눈 + 더하는 수 */
+export const provokeWins = (g: number, d: number, plus: number) => g >= d + plus;
+
+/** 매입 협정에서 제안할 수 있는 값들: 투자액 × buyoutOffers (올림, 최소 10만원) */
+export const buyoutOffers = (s: GameState, colonyId: string) => RULES.buyoutOffers.map((r) => Math.max(10, Math.ceil(s.colonies[colonyId].invested * r)));
+/** 식민지의 80% 이상에 주인이 생겼는지 (매입 협정이 열리는 때) */
+export const buyoutOpen = (s: GameState) => {
+  const all = Object.values(s.colonies);
+  return all.filter((c) => c.owner).length >= Math.ceil(all.length * RULES.buyoutOwnedRatio);
+};
+/** 매입 협정을 맺은 뒤 두 나라 점수 변화를 계산할 때 쓰는, 그 식민지가 주는 점수 (식민지 1 + 단계 + 역사 보너스) */
+export function colonyPoints(s: GameState, id: PlayerId, colonyId: string): number {
+  const c = s.colonies[colonyId];
+  const v = RULES.victoryScore;
+  const hb = RULES.historyBonus;
+  const bonus = s.settings.historyBonus && earnsHistoryBonus(id, colonyId) ? (id === 'UK' || id === 'FRANCE' ? hb.own : hb.block) : 0;
+  return v.perColony + c.stage * v.perStage + bonus;
+}
+/**
+ * 지금 대금을 내는 식민지에 매입 협정을 제안할 수 없는 이유. 가능하면 null, 아직 열리지 않았거나 대상이 아니면 ''.
+ * 조건: 식민지의 80% 이상에 주인이 있음, 내 제안 횟수가 남음, 담보 아님, 국제은행 관리 아님, 대금 + 가장 낮은 제안값을 낼 돈
+ */
+export function buyoutBlock(s: GameState): string | null {
+  const pd = s.pending;
+  const p = currentPlayer(s);
+  if (pd?.type !== 'PAY_TOLL' || !buyoutOpen(s)) return '';
+  const c = s.colonies[pd.colonyId];
+  if (!c || !c.owner) return '';
+  const left = RULES.buyoutTries - (p.buyoutTries ?? 0);
+  if (left <= 0) return `매입 협정 제안을 ${RULES.buyoutTries}번 모두 썼습니다`;
+  if (c.mortgage) return '담보 중인 식민지는 매입할 수 없습니다';
+  if (p.receivership) return '국제은행 관리 중에는 매입할 수 없습니다';
+  if (p.money < pd.amount + buyoutOffers(s, pd.colonyId)[0]) return '대금과 제안할 돈이 모자랍니다';
+  return null;
 }
 /** 스킬을 쓴 확보·개발 비용 (독일: 확보, 프랑스: 개발). 올림 */
 export const skillBuyPrice = (price: number) => Math.ceil(price * (1 - RULES.skillGermanyDiscount));
@@ -131,13 +173,13 @@ export function assetRow(s: GameState, p: PlayerState): RankRow {
   const v = RULES.victoryScore;
   const hb = RULES.historyBonus;
   const history = s.settings.historyBonus ? cols.filter((c) => earnsHistoryBonus(p.id, c)).length * (p.id === 'UK' || p.id === 'FRANCE' ? hb.own : hb.block) : 0;
-  const debtPenalty = Math.floor(p.loan / RULES.debtScorePer);
+  const cashPoints = s.settings.cashScore ? Math.floor((p.money - p.loan) / RULES.cashPerPoint) : 0;
   return {
     id: p.id, cash: p.money, investment, loan: p.loan,
     total: p.bankrupt ? 0 : p.money + investment - p.loan,
-    colonies: cols.length, stages, fashoda, history, debtPenalty,
+    colonies: cols.length, stages, fashoda, history, cashPoints,
     // 남은 빚 100만원마다 −1점 (국제은행 관리·대출)
-    score: p.bankrupt ? 0 : cols.length * v.perColony + stages * v.perStage + (fashoda ? v.fashoda : 0) + history - debtPenalty,
+    score: p.bankrupt ? 0 : cols.length * v.perColony + stages * v.perStage + (fashoda ? v.fashoda : 0) + history + cashPoints,
     bankrupt: p.bankrupt,
   };
 }
