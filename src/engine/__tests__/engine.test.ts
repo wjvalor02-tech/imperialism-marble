@@ -10,9 +10,9 @@ import type { Action, GameState, PlayerId } from '../types';
 
 const ALL: PlayerId[] = ['UK', 'FRANCE', 'GERMANY', 'USA'];
 // 테스트는 원래 규칙 수치(주사위 1개, 500만원, 식민지 수입·개발 수 제한·더블 없음)로 시나리오를 검증한다
-const BASE = { diceCount: 1, startingMoney: 500, colonyIncome: 0, startDevelopLimit: 0, doubleRollAgain: false, diceChoice: false, noBankruptcy: false, catchUpBonus: 0, lapSummary: false, historyBonus: false, nationSkills: false, cashScore: false, colonyUpkeep: false, colonyRevolt: false };
+const BASE = { diceCount: 1, startingMoney: 500, colonyIncome: 0, startDevelopLimit: 0, doubleRollAgain: false, diceChoice: false, noBankruptcy: false, catchUpBonus: 0, lapSummary: false, historyBonus: false, nationSkills: false, cashScore: false, colonyUpkeep: false, colonyRevolt: false, tileQuiz: false };
 // 새 규칙(주사위 2개, 더블, 식민지 수입, 1곳 개발) 시나리오용
-const NEW = { startingMoney: 500, diceChoice: false, catchUpBonus: 0, lapSummary: false, historyBonus: false, nationSkills: false, cashScore: false, colonyUpkeep: false, colonyRevolt: false };
+const NEW = { startingMoney: 500, diceChoice: false, catchUpBonus: 0, lapSummary: false, historyBonus: false, nationSkills: false, cashScore: false, colonyUpkeep: false, colonyRevolt: false, tileQuiz: false };
 const newGame = () => createGame(ALL, BASE, 42);
 const keyId = (effect: string, nth = 0) => GOLDEN_KEYS.filter((k) => k.effect === effect)[nth].id;
 
@@ -346,18 +346,27 @@ describe('황금열쇠: 전쟁·방어·파괴·매각·동맹', () => {
     expect(getPlayer(s, 'UK').heldCards).toEqual([]);
   });
 
-  it('저항 운동: 내 식민지 중 가장 많이 개발된 곳이 1단계 후퇴', () => {
+  it('저항 운동: 보관했다가 쓰면 1위 제국의 가장 많이 개발된 곳이 1단계 후퇴 (내가 1위면 못 씀)', () => {
     let s = newGame();
-    own(s, 'egypt', 'USA', 1);
-    own(s, 'india', 'USA', 3);
+    own(s, 'egypt', 'FRANCE', 1);
+    own(s, 'india', 'FRANCE', 3);
     s.deck = [keyId('RESISTANCE')];
     s.discard = [];
     getPlayer(s, 'USA').position = 8;
     s.currentIdx = 3;
     s = roll(s, 1); // 파쇼다 → 황금열쇠
-    expect(s.pending).toMatchObject({ type: 'KEY_DRAWN', kept: false });
+    expect(s.pending).toMatchObject({ type: 'KEY_DRAWN', kept: true });
+    expect(s.colonies.india.stage).toBe(3); // 뽑을 때는 아무 일도 없음
+    s = act(s, { type: 'ACK' });
+    s.currentIdx = 3; s.pending = null;
+    s = act(s, { type: 'USE_KEY', cardId: keyId('RESISTANCE') });
     expect(s.colonies.india.stage).toBe(2);
     expect(s.colonies.egypt.stage).toBe(1);
+    expect(getPlayer(s, 'USA').heldCards).toEqual([]);
+    const lead = newGame();
+    own(lead, 'india', 'UK', 3);
+    getPlayer(lead, 'UK').heldCards = [keyId('RESISTANCE')];
+    expect(reduce(lead, { type: 'USE_KEY', cardId: keyId('RESISTANCE') })).toBe(lead); // 영국이 1위
   });
 
   it('문호 개방: 중국 적립금을 모두 받는다', () => {
@@ -718,11 +727,9 @@ describe('조정 9: 전략·역전·자금·파산', () => {
     let s = newGame();
     own(s, 'india', 'FRANCE', 3); // 프랑스 4점 → 1위
     own(s, 'egypt', 'USA', 1);
-    s.deck = [keyId('RESISTANCE')];
-    s.discard = [];
-    getPlayer(s, 'USA').position = 8;
+    getPlayer(s, 'USA').heldCards = [keyId('RESISTANCE')];
     s.currentIdx = 3;
-    s = roll(s, 1);
+    s = act(s, { type: 'USE_KEY', cardId: keyId('RESISTANCE') });
     expect(s.colonies.india.stage).toBe(2);
     expect(s.colonies.egypt.stage).toBe(1);
   });
@@ -953,27 +960,26 @@ describe('조정 13: 세계 정책이 빈 땅 2곳 이하에서 도발로 전환
     expect(reduce(two, { type: 'BUY_COLONY', skill: true })).toBe(two);
   });
 
-  it('타협: 보상금 15만원을 받고 대금은 내지 않으며 쿨타임이 돈다', () => {
+  it('타협: 독일은 이번 대금을 내지 않고(보상금 RULES.provokeCompensation) 쿨타임이 돈다', () => {
     const s = act(act(at(2), { type: 'PROVOKE' }), { type: 'RESPOND_PROVOKE', concede: true });
-    expect(money(s, 'GERMANY')).toBe(515);
-    expect(money(s, 'FRANCE')).toBe(485);
+    expect(money(s, 'GERMANY')).toBe(500 + RULES.provokeCompensation);
+    expect(money(s, 'FRANCE')).toBe(500 - RULES.provokeCompensation);
     expect(s.colonies.algeria.owner).toBe('FRANCE');
     expect(skillReady(s, 'GERMANY')).toBe(false);
-    const poor = act(at(2), { type: 'PROVOKE' });
-    getPlayer(poor, 'FRANCE').money = 10;
-    expect(reduce(poor, { type: 'RESPOND_PROVOKE', concede: true })).toBe(poor);
   });
 
-  it('거부 후 대결: 독일 눈이 상대 눈 + 개발 단계 이상이면(비기면 독일) 빼앗고, 지면 대금 3배', () => {
+  it('거부 후 대결: 독일 눈이 상대 눈 + 개발 단계의 절반 이상이면(비기면 독일) 빼앗고, 지면 대금 2배', () => {
     expect(duel(at(2, 0), 3, 3).colonies.algeria.owner).toBe('GERMANY');
     expect(duel(at(2, 0), 2, 3).colonies.algeria.owner).toBe('FRANCE');
-    const won2 = duel(at(2, 1), 4, 3);
-    expect(won2.colonies.algeria).toMatchObject({ owner: 'GERMANY', stage: 1 });
+    expect(duel(at(2, 1), 3, 3).colonies.algeria.owner).toBe('GERMANY'); // 1단계 ÷ 2 = 0
+    const won2 = duel(at(2, 2), 4, 3);
+    expect(won2.colonies.algeria).toMatchObject({ owner: 'GERMANY', stage: 2 });
     expect(won2.pending).toMatchObject({ type: 'NOTICE', duel: { a: 'GERMANY', d: 'FRANCE', ga: 4, dd: 3, plus: 1, win: true } });
-    const lost = act(duel(at(2, 1), 3, 3), { type: 'ACK' });
+    const lost = act(duel(at(2, 2), 3, 3), { type: 'ACK' });
     expect(lost.colonies.algeria.owner).toBe('FRANCE');
-    expect(money(lost, 'GERMANY')).toBe(500 - 45); // 15 × 3
-    expect(money(lost, 'FRANCE')).toBe(545);
+    const toll = COLONIES.algeria.stages[2].toll;
+    expect(money(lost, 'GERMANY')).toBe(500 - toll * 2);
+    expect(money(lost, 'FRANCE')).toBe(500 + toll * 2);
     expect(lost.players[lost.currentIdx].id).toBe('USA');
   });
 
@@ -984,11 +990,11 @@ describe('조정 13: 세계 정책이 빈 땅 2곳 이하에서 도발로 전환
     expect(duel(s, 4, 3).colonies.algeria.owner).toBe('GERMANY');
   });
 
-  it('3단계 이상·독일과 동맹·국제은행 관리 중에는 도발할 수 없고, 같은 나라를 다시 도발할 수는 있다', () => {
+  it('모든 단계를 도발할 수 있지만 독일과 동맹·국제은행 관리 중에는 안 되고, 같은 나라를 다시 도발할 수는 있다. 쿨타임은 provokeCooldown', () => {
     const no = (s: GameState) => expect(reduce(s, { type: 'PROVOKE' })).toBe(s);
-    no(at(2, 3));
-    expect(provokeBlock(at(2, 3))).toContain('3단계');
-    expect(reduce(at(2, 2), { type: 'PROVOKE' })).not.toBe(at(2, 2));
+    expect(provokeBlock(at(2, 4))).toBeNull();
+    expect(getPlayer(act(at(2, 4), { type: 'PROVOKE' }), 'GERMANY').skillCd).toBe(RULES.provokeCooldown);
+    expect(duel(at(2, 4), 5, 3).colonies.algeria.owner).toBe('GERMANY'); // 4단계 ÷ 2 = 2
     const again = at(2); getPlayer(again, 'GERMANY').lastProvoked = 'FRANCE';
     expect(act(again, { type: 'PROVOKE' }).pending).toMatchObject({ type: 'PROVOKE_PROMPT' });
     const ally = at(2); (ally.pending as { allied: boolean }).allied = true; no(ally);
@@ -1114,5 +1120,57 @@ describe('조정 17: 교사가 지금 게임 끝내기', () => {
     expect(s.phase).toBe('GAME_OVER');
     expect(s.pending).toBeNull();
     expect(s.endReason).toBe('TIME_UP');
+  });
+});
+
+describe('조정 18: 문제 칸, 확보 카드, 식민지를 잃는 이유', () => {
+  const Q = { ...BASE, tileQuiz: true };
+  /** 다음 퀴즈 뽑기가 정답 answer인 문제가 되게 맞춘다 */
+  const answerOf = (s: GameState) => QUIZZES.find((q) => q.id === (s.pending as { quizId: string }).quizId)!.answer;
+  it('에티오피아: 문제를 맞히면 면제, 틀리면 50만원, 벌금을 고르면 50만원', () => {
+    const go = () => { const s = createGame(ALL, Q, 42); getPlayer(s, 'UK').position = 5; return roll(s, 1); };
+    let s = go();
+    expect(s.pending).toMatchObject({ type: 'QUIZ_OFFER', tile: 'ethiopia' });
+    s = act(s, { type: 'TILE_QUIZ', accept: true });
+    expect(s.pending).toMatchObject({ type: 'QUIZ', purpose: 'ethiopia' });
+    const ok = act(act(s, { type: 'ANSWER_QUIZ', answer: answerOf(s) }), { type: 'ACK' });
+    expect(money(ok, 'UK')).toBe(500);
+    const no = act(act(s, { type: 'ANSWER_QUIZ', answer: !answerOf(s) }), { type: 'ACK' });
+    expect(money(no, 'UK')).toBe(500 - SPECIAL_TILES.ethiopia.fee);
+    const pay = act(act(go(), { type: 'TILE_QUIZ', accept: false }), { type: 'ACK' });
+    expect(money(pay, 'UK')).toBe(500 - SPECIAL_TILES.ethiopia.fee);
+  });
+  it('라이베리아: 주사위 대신 문제를 맞히면 바로 탈출해 굴리고, 틀리면 한 턴 소모', () => {
+    const s = createGame(ALL, Q, 42);
+    getPlayer(s, 'UK').skipTurns = 2;
+    const q = act(s, { type: 'LIBERIA_QUIZ' });
+    expect(q.pending).toMatchObject({ type: 'QUIZ', purpose: 'liberia' });
+    const ok = act(q, { type: 'ANSWER_QUIZ', answer: answerOf(q) });
+    expect(getPlayer(ok, 'UK').skipTurns).toBe(0);
+    expect(ok.pending).toBeNull();
+    expect(ok.currentIdx).toBe(0); // 아직 영국 차례 → 주사위
+    const no = act(act(q, { type: 'ANSWER_QUIZ', answer: !answerOf(q) }), { type: 'ACK' });
+    expect(getPlayer(no, 'UK').skipTurns).toBe(1);
+    expect(no.currentIdx).toBe(1);
+  });
+  it('미국-에스파냐 전쟁 카드는 아시아·오세아니아, 영국-프랑스 협상 카드는 어느 대륙이든', () => {
+    const s = newGame();
+    getPlayer(s, 'UK').heldCards = ['gk15', 'gk16'];
+    expect(reduce(s, { type: 'USE_KEY', cardId: 'gk15', targetColonyId: 'egypt' })).toBe(s);
+    expect(act(s, { type: 'USE_KEY', cardId: 'gk15', targetColonyId: 'philippines' }).colonies.philippines.owner).toBe('UK');
+    expect(act(s, { type: 'USE_KEY', cardId: 'gk16', targetColonyId: 'india' }).colonies.india.owner).toBe('UK');
+  });
+  it('전쟁으로 잃을 때 이유가 보이고, 시간 초과면 돈이 있으면 방어한다', () => {
+    let s = newGame();
+    own(s, 'india', 'FRANCE', 3);
+    getPlayer(s, 'UK').heldCards = [keyId('WAR')];
+    getPlayer(s, 'FRANCE').heldCards = [keyId('DEFENSE')];
+    s = act(s, { type: 'USE_KEY', cardId: keyId('WAR'), targetColonyId: 'india' });
+    expect(timeoutAction(s)).toEqual({ type: 'RESPOND_DEFENSE', defend: true });
+    getPlayer(s, 'FRANCE').money = 10;
+    expect(timeoutAction(s)).toEqual({ type: 'RESPOND_DEFENSE', defend: false });
+    const lost = act(s, { type: 'RESPOND_DEFENSE', defend: false });
+    expect(lost.colonies.india.owner).toBe('UK');
+    expect((lost.pending as { lines: string[] }).lines[0]).toContain('방어 비용');
   });
 });

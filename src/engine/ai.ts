@@ -2,7 +2,7 @@
 import { BOARD, COLONIES, earnsHistoryBonus, RULES, SPECIAL_TILES } from '../data/gameData';
 import { QUIZZES } from '../data/quiz';
 import { canApply, redeemCost } from './reducer';
-import { buyoutBlock, buyoutOffers, canProvoke, colonyPoints, colonyToll, getPlayer, provokeDefense, provokePhase, provokeWins, isAllied, keyById, ownedColonies, skillBuyPrice, skillDevelopCost, skillReady } from './selectors';
+import { buyoutBlock, buyoutOffers, canProvoke, colonyPoints, colonyToll, getPlayer, provokeDefense, provokePhase, provokeWins, isAllied, keyById, keyRegions, ownedColonies, resistanceTarget, skillBuyPrice, skillDevelopCost, skillReady } from './selectors';
 import type { Action, GameState, PlayerId } from './types';
 
 const RESERVE = 60; // 무역대금·통행료에 대비해 남겨 두는 돈
@@ -15,7 +15,10 @@ export function chooseAiAction(s: GameState, me: PlayerId, rand: () => number = 
   const nextCost = (id: string) => COLONIES[id].stages[s.colonies[id].stage + 1].cost;
 
   if (!pd) {
-    if (p.skipTurns > 0) return (s.settings.diceCount ?? 1) >= 2 ? { type: 'ROLL_DICE' } : { type: 'LIBERIA_WAIT' }; // 더블이면 탈출
+    if (p.skipTurns > 0) {
+      if (s.settings.tileQuiz) return { type: 'LIBERIA_QUIZ' }; // 문제가 더블(1/6)보다 탈출하기 쉬움
+      return (s.settings.diceCount ?? 1) >= 2 ? { type: 'ROLL_DICE' } : { type: 'LIBERIA_WAIT' }; // 더블이면 탈출
+    }
     for (const id of p.heldCards) {
       const k = keyById(id);
       if (k.effect === 'WAR' && p.money >= (k.cost ?? 0) + RESERVE * 2) {
@@ -33,9 +36,10 @@ export function chooseAiAction(s: GameState, me: PlayerId, rand: () => number = 
           .sort((a, b) => ownedColonies(s, b.id).length - ownedColonies(s, a.id).length)[0];
         if (t) return { type: 'USE_KEY', cardId: id, targetPlayer: t.id };
       }
+      if (k.effect === 'RESISTANCE' && !resistanceTarget(s, me).block) return { type: 'USE_KEY', cardId: id };
       if (k.effect === 'BERLIN' && !p.receivership) { // 국제은행 관리 중에는 쓸 수 없음
         // 살 수 있는 가장 비싼 주인 없는 아프리카 식민지
-        const c = Object.keys(s.colonies).filter((x) => !s.colonies[x].owner && COLONIES[x].region === 'africa' && p.money - COLONIES[x].price >= RESERVE)
+        const c = Object.keys(s.colonies).filter((x) => !s.colonies[x].owner && keyRegions(id).includes(COLONIES[x].region) && p.money - COLONIES[x].price >= RESERVE)
           .sort((a, b) => COLONIES[b].price - COLONIES[a].price)[0];
         if (c) return { type: 'USE_KEY', cardId: id, targetColonyId: c };
       }
@@ -89,6 +93,7 @@ export function chooseAiAction(s: GameState, me: PlayerId, rand: () => number = 
     }
     case 'FASHODA_OFFER':
       return { type: 'FASHODA', accept: p.money >= SPECIAL_TILES.fashoda.price + RESERVE * 2 };
+    case 'QUIZ_OFFER': return { type: 'TILE_QUIZ', accept: true };
     case 'QUIZ': {
       const q = QUIZZES.find((x) => x.id === pd.quizId)!;
       return { type: 'ANSWER_QUIZ', answer: rand() < 0.7 ? q.answer : !q.answer }; // 70% 정답
@@ -164,7 +169,8 @@ export function timeoutAction(s: GameState): Action {
     case 'FASHODA_OFFER': return { type: 'FASHODA', accept: false };
     case 'QUIZ': return { type: 'ANSWER_QUIZ', answer: false };
     case 'KEY_CHOICE': return { type: 'CHOOSE_KEY', cardId: pd.cardIds[0] };
-    case 'DEFENSE_PROMPT': return { type: 'RESPOND_DEFENSE', defend: false };
+    case 'DEFENSE_PROMPT': return { type: 'RESPOND_DEFENSE', defend: canApply(s, { type: 'RESPOND_DEFENSE', defend: true }) }; // 식민지를 잃는 쪽보다 지키는 쪽으로
+    case 'QUIZ_OFFER': return { type: 'TILE_QUIZ', accept: false };
     case 'PROVOKE_PROMPT': return { type: 'RESPOND_PROVOKE', concede: false };
     case 'BUYOUT_CHOOSE': return { type: 'BUYOUT_CANCEL' };
     case 'BUYOUT_RESPONSE': return { type: 'RESPOND_BUYOUT', accept: false };

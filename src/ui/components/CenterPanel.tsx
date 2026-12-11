@@ -66,6 +66,9 @@ export default function CenterPanel({ game, shown = game, rolling, busy }: { gam
                 {busy ? (rolling ? '굴리는 중…' : '이동 중…') : !mine ? ctl?.waiting : p.skipTurns > 0 ? '더블이면 탈출! 주사위 굴리기' : '주사위 굴리기'}
               </button>
             )}
+            {idle && mine && p.skipTurns > 0 && game.settings.tileQuiz && (
+              <button className="btn gold" onClick={() => dispatch({ type: 'LIBERIA_QUIZ' })}>📝 문제를 맞혀 탈출하기</button>
+            )}
             {idle && p.skipTurns > 0 && twoDice && <p className="hint">⛓ 라이베리아에 묶여 있습니다 (남은 {p.skipTurns}턴). 더블이 나오면 바로 탈출합니다.</p>}
             {idle && p.heldCards.length > 0 && p.skipTurns === 0 && <p className="hint">보관한 황금열쇠는 나라 현황 카드에서 주사위 전에 쓸 수 있어요.</p>}
           </div>

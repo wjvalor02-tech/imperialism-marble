@@ -235,6 +235,10 @@ function SettingsView({ game, onClose }: { game: GameState; onClose: () => void 
           황금열쇠 전 OX 퀴즈
         </label>
         <label className="field check">
+          <input type="checkbox" checked={!!st.tileQuiz} onChange={(e) => dispatch({ type: 'HOST_SETTINGS', settings: { tileQuiz: e.target.checked } })} />
+          에티오피아·라이베리아에서 문제 풀기 선택
+        </label>
+        <label className="field check">
           <input type="checkbox" checked={st.developOnPassStart ?? false} onChange={(e) => dispatch({ type: 'HOST_SETTINGS', settings: { developOnPassStart: e.target.checked } })} />
           출발 통과 시 식민지 1곳 개발 (끄면 도착해야 개발)
         </label>

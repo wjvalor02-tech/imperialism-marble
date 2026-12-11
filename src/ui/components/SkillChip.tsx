@@ -30,7 +30,7 @@ export default function SkillChip({ game, player: p }: { game: GameState; player
           <h2 className="m-title">✨ {NATIONS[p.id].name} — {k.name}</h2>
           <p className="m-line">{k.effect}</p>
           <p className="m-line">{k.history}</p>
-          <p className="m-note">지금: <b>{state}</b> · {when}에서 쓸 수 있습니다. 쓰고 나면 자기 차례로 {RULES.skillCooldown}번째 차례에 다시 쓸 수 있습니다.</p>
+          <p className="m-note">지금: <b>{state}</b> · {when}에서 쓸 수 있습니다. 쓰고 나면 자기 차례로 {p.id === 'GERMANY' && provokePhase(game) ? RULES.provokeCooldown : RULES.skillCooldown}번째 차례에 다시 쓸 수 있습니다.</p>
           <div className="btn-row"><button className="btn big" onClick={() => setOpen(false)}>닫기</button></div>
         </Modal>
       )}

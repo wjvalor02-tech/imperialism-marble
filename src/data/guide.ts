@@ -42,12 +42,12 @@ export const GUIDE: GuidePage[] = [
     title: '특별한 칸과 황금열쇠',
     lead: '칸을 누르면 자세한 설명과 역사 이야기를 볼 수 있습니다.',
     items: [
-      { icon: '☕', title: t.ethiopia.name, text: `커피교역 값 ${t.ethiopia.fee}만원을 냅니다.` },
+      { icon: '☕', title: t.ethiopia.name, text: `커피교역 값 ${t.ethiopia.fee}만원을 냅니다. 대신 제국주의 문제를 풀어 맞히면 내지 않습니다.` },
       { icon: '🐘', title: t.siam.name, text: '가장 가까운 내 식민지로 이동합니다.' },
-      { icon: '⛓', title: t.liberia.name, text: `${t.liberia.skipTurns}턴을 쉽니다. 더블이 나오면 바로 나옵니다.` },
+      { icon: '⛓', title: t.liberia.name, text: `${t.liberia.skipTurns}턴을 쉽니다. 더블이 나오거나 문제를 맞히면 바로 나옵니다.` },
       { icon: '🏯', title: t.china.name, text: `${t.china.fee}만원을 내고 황금열쇠를 뽑습니다.` },
       { icon: '⚔', title: t.fashoda.name, text: `영국은 ${t.fashoda.price}만원을 내고 한 번 점령할 수 있습니다. 다른 나라는 황금열쇠를 뽑습니다.` },
-      { icon: '🔑', title: '황금열쇠', text: '전쟁, 동맹, 저항 운동처럼 상황을 바꾸는 카드입니다. 뽑은 나라만 내용을 볼 수 있습니다.' },
+      { icon: '🔑', title: '황금열쇠', text: '전쟁, 동맹, 저항 운동처럼 상황을 바꾸는 카드입니다. 뽑은 나라만 내용을 볼 수 있고, 보관 카드는 주사위 전에 원할 때 씁니다. 방어카드는 전쟁 카드만 막습니다.' },
     ],
   },
   {

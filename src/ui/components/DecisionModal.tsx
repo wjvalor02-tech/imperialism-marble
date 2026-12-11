@@ -47,13 +47,15 @@ export default function DecisionModal({ game }: { game: GameState }) {
   );
 
   // 다른 나라가 확보·개발·지불 등을 고르는 중이면 큰 창 대신 게임판을 가리지 않는 작은 안내만 보여 준다
-  if (!mine && (['BUY', 'DEVELOP', 'START_DEVELOP', 'PAY_TOLL', 'DEBT', 'FASHODA_OFFER', 'MOVE_CHOICE', 'BUYOUT_CHOOSE'].includes(pd.type) || (pd.type === 'NOTICE' && (pd.kind === 'lap' || pd.kind === 'tile')))) {
+  if (!mine && (['BUY', 'DEVELOP', 'START_DEVELOP', 'PAY_TOLL', 'DEBT', 'FASHODA_OFFER', 'MOVE_CHOICE', 'BUYOUT_CHOOSE', 'QUIZ_OFFER'].includes(pd.type) || (pd.type === 'QUIZ' && pd.purpose) || (pd.type === 'NOTICE' && (pd.kind === 'lap' || pd.kind === 'tile')))) {
     const what = pd.type === 'BUY' ? `${COLONIES[pd.colonyId].name} 확보 여부를 고르는 중 (${won(COLONIES[pd.colonyId].price)})`
       : pd.type === 'DEVELOP' ? `${COLONIES[pd.colonyId].name} 식민화를 진행할지 고르는 중`
       : pd.type === 'START_DEVELOP' ? '출발 통과 — 개발할 식민지를 고르는 중'
       : pd.type === 'PAY_TOLL' ? `${tileName(p.position)} 무역대금 ${won(pd.amount)}을 ${nationName(pd.owner)}에 내는 중`
       : pd.type === 'DEBT' ? '자금이 부족해 돈을 마련하는 중'
       : pd.type === 'BUYOUT_CHOOSE' ? `${COLONIES[pd.colonyId].name} 매입 협정 값을 고르는 중`
+      : pd.type === 'QUIZ_OFFER' ? `${SPECIAL_TILES.ethiopia.name} — 문제를 풀지, ${won(SPECIAL_TILES.ethiopia.fee)}을 낼지 고르는 중`
+      : pd.type === 'QUIZ' ? (pd.purpose === 'ethiopia' ? `${SPECIAL_TILES.ethiopia.name} — 문제를 푸는 중 (맞히면 면제)` : `${SPECIAL_TILES.liberia.name} — 문제를 푸는 중 (맞히면 탈출)`)
       : pd.type === 'MOVE_CHOICE' ? `주사위 ${game.lastRoll.join(' · ')} — 갈 곳을 고르는 중`
       : pd.type === 'NOTICE' && pd.kind === 'tile' ? `${pd.title} 칸 도착${pd.charges?.length ? ` · ${won(pd.charges.reduce((x, c) => x + c.amount, 0))} 내는 중` : ''}`
       : pd.type === 'NOTICE' ? `${pd.title} · ${pd.lines[pd.lines.length - 1].replace('📊 ', '')}`
@@ -250,9 +252,25 @@ export default function DecisionModal({ game }: { game: GameState }) {
       return (
         <Modal decision label="퀴즈" tone="gold">
           {who}
-          <QuizView key={pd.quizId + game.logSeq} quizId={pd.quizId} onAnswer={(a) => dispatch({ type: 'ANSWER_QUIZ', answer: a })} />
+          <QuizView key={pd.quizId + game.logSeq} quizId={pd.quizId} purpose={pd.purpose} onAnswer={(a) => dispatch({ type: 'ANSWER_QUIZ', answer: a })} />
         </Modal>
       );
+    case 'QUIZ_OFFER': {
+      const t = SPECIAL_TILES.ethiopia;
+      return (
+        <Modal decision label={t.name} tone="history">
+          {who}
+          <h2 className="m-title">☕ {t.name}</h2>
+          <p className="m-line">{t.text}</p>
+          <p className="m-note">독립 유지: {t.historyNote}</p>
+          <p className="m-line"><b>제국주의 문제</b>를 맞히면 커피교역 값을 내지 않습니다. 틀리면 {won(t.fee)}을 냅니다.</p>
+          <div className="btn-row">
+            <button className="btn primary big" onClick={() => dispatch({ type: 'TILE_QUIZ', accept: true })} autoFocus>📝 문제 풀기 <small>맞히면 면제</small></button>
+            <button className="btn big" onClick={() => dispatch({ type: 'TILE_QUIZ', accept: false })}>{won(t.fee)} 내기</button>
+          </div>
+        </Modal>
+      );
+    }
     case 'DEFENSE_PROMPT': {
       const d = getPlayer(game, pd.defender);
       const card = d.heldCards.find((id) => keyById(id).effect === 'DEFENSE');
@@ -262,6 +280,8 @@ export default function DecisionModal({ game }: { game: GameState }) {
           <RespondGate key={game.logSeq} who={pd.defender} current={p.id}>
             <h2 className="m-title">{josa(`${nationName(pd.attacker)}이(가) ${COLONIES[pd.colonyId].name}에 전쟁을 선포했습니다!`)}</h2>
             <p className="m-line">{josa(`${nationName(pd.defender)}은(는)`)} 방어카드를 가지고 있습니다. 방어하면 {won(cost)}을 내고 식민지를 지킵니다.</p>
+            <p className="m-note">⚠ 방어하지 않으면 {COLONIES[pd.colonyId].name}이(가) 개발 단계 그대로 넘어갑니다.</p>
+            {d.money < cost && <p className="m-note">💸 지금 자금 {won(d.money)}으로는 방어 비용 {won(cost)}이 모자라 방어할 수 없습니다.</p>}
             <div className="btn-row">
               <button className="btn primary big" disabled={d.money < cost} onClick={() => dispatch({ type: 'RESPOND_DEFENSE', defend: true })}>방어한다 <small>{won(cost)}</small></button>
               <button className="btn big" onClick={() => dispatch({ type: 'RESPOND_DEFENSE', defend: false })}>방어하지 않는다</button>
@@ -292,10 +312,11 @@ export default function DecisionModal({ game }: { game: GameState }) {
         <Modal decision label="도발에 응답" tone="bad">
           <RespondGate key={game.logSeq} who={pd.defender} current={p.id}>
             <h2 className="m-title">{josa(`${nationName(pd.attacker)}이(가) ${COLONIES[pd.colonyId].name}을(를) 두고 도발했습니다!`)}</h2>
-            <p className="m-line"><b>타협:</b> {won(RULES.provokeCompensation)}을 주고 식민지를 지킵니다. 무역대금은 받지 못합니다.</p>
+            {d.heldCards.some((id) => keyById(id).effect === 'DEFENSE') && <p className="m-note">🛡 방어카드는 '전쟁' 카드만 막습니다. 도발 대결에는 쓸 수 없습니다.</p>}
+            <p className="m-line"><b>타협:</b> {RULES.provokeCompensation ? `${won(RULES.provokeCompensation)}을 주고 ` : ''}식민지를 지킵니다. 이번 무역대금은 받지 못합니다.</p>
             <p className="m-line"><b>거부:</b> 주사위 대결입니다. {nationName(pd.attacker)}의 눈이 {josa(`${nationName(pd.defender)}의 눈${plus ? ` + ${plus}` : ''}`)} 이상이면(비겨도) 식민지를 빼앗기고, 아니면 대금 {won(pd.toll * RULES.provokeTollPenalty)}을 받습니다.</p>
             <div className="btn-row">
-              <button className="btn primary big" disabled={d.money < RULES.provokeCompensation} onClick={() => dispatch({ type: 'RESPOND_PROVOKE', concede: true })}>타협한다 <small>−{won(RULES.provokeCompensation)}</small></button>
+              <button className="btn primary big" disabled={d.money < RULES.provokeCompensation} onClick={() => dispatch({ type: 'RESPOND_PROVOKE', concede: true })}>타협한다 <small>{RULES.provokeCompensation ? `−${won(RULES.provokeCompensation)}` : '대금 포기'}</small></button>
               <button className="btn big" onClick={() => dispatch({ type: 'RESPOND_PROVOKE', concede: false })}>거부한다 <small>주사위 대결</small></button>
             </div>
           </RespondGate>

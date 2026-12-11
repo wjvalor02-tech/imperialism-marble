@@ -52,9 +52,11 @@ export const RULES = {
   skillGermanyDiscount: 0.3,   // 독일 세계 정책: 주인 없는 땅 확보 가격 할인
   // 독일 세계 정책은 빈 땅이 skillGermanyEmptyMax곳 이하로 남으면 '도발'로 자동 전환 (조정 13)
   skillGermanyEmptyMax: 2,
-  provokeMaxStage: 2,          // 도발 대상: 개발 0~2단계 식민지 (조정 14: 1 → 2)
-  provokeCompensation: 15,     // 상대가 타협하면 독일에 주는 보상금 (독일은 대금 면제)
-  provokeTollPenalty: 3,       // 대결에서 지면 무역대금 배수
+  provokeMaxStage: 4,          // 도발 대상: 모든 단계 (조정 18: 2 → 4, 대신 지키는 쪽 보너스는 단계의 절반)
+  provokeStageDiv: 2,          // 조정 18: 대결에서 지키는 쪽 눈에 '개발 단계 ÷ 2(내림)'을 더함
+  provokeCooldown: 4,          // 조정 18: 도발로 쓴 뒤의 쿨타임 (다른 스킬은 skillCooldown)
+  provokeCompensation: 0,      // 상대가 타협하면 독일에 주는 보상금 (독일은 대금 면제) (조정 18: 15 → 0, 도발이 잦아져 독일이 너무 강해짐)
+  provokeTollPenalty: 2,       // 대결에서 지면 무역대금 배수 (조정 18: 3 → 2)
   provokeHomeBonus: 0,         // 지키는 쪽 눈에 항상 더하는 수 (조정 14: 1 → 0, 비기면 독일 승리)
   provokeAllyBonus: 1,         // 상대가 다른 나라와 동맹 중이면 상대 눈에 더하는 수
   // 조정 15: 식민지 매입 협정 (합의제) — 식민지의 80% 이상에 주인이 생긴 뒤, 남의 식민지에 서서 무역대금을 낸 다음
@@ -79,7 +81,7 @@ const pctText = (x: number) => `${Math.round(x * 100)}%`;
 /** 독일 세계 정책의 후반 효과: 빈 땅이 거의 없어지면 다른 열강의 식민지를 두고 충돌한다 */
 export const GERMANY_PROVOKE: NationSkill = {
   name: '세계 정책(도발)',
-  effect: `다른 나라의 개발 0~${RULES.provokeMaxStage}단계 식민지에 도착하면 도발할 수 있다. 상대가 타협하면 보상금 ${RULES.provokeCompensation}만원을 받고 대금을 내지 않는다. 거부하면 주사위 대결: 독일의 눈이 '상대 눈 + 개발 단계'(상대가 다른 나라와 동맹 중이면 +${RULES.provokeAllyBonus}) 이상이면 식민지를 빼앗고, 아니면 대금을 ${RULES.provokeTollPenalty}배로 낸다.`,
+  effect: `다른 나라의 식민지에 도착하면 도발할 수 있다. 상대가 타협하면 ${RULES.provokeCompensation ? `보상금 ${RULES.provokeCompensation}만원을 받고 ` : ''}이번 대금을 내지 않는다. 거부하면 주사위 대결: 독일의 눈이 '상대 눈 + 개발 단계의 절반(내림)'(상대가 다른 나라와 동맹 중이면 +${RULES.provokeAllyBonus}) 이상이면 식민지를 빼앗고, 아니면 대금을 ${RULES.provokeTollPenalty}배로 낸다. 쿨타임 ${RULES.provokeCooldown}차례.`,
   history: '독일은 모로코를 두고 프랑스와 두 차례 충돌했다. 1차(1905) 때는 외교적으로 고립되었고, 2차(1911) 때는 프랑스의 모로코 지배를 인정하는 대신 프랑스령 콩고의 일부를 얻었다.',
   reflect: '두 나라가 모로코를 두고 다툴 때, 모로코 사람들의 뜻은 누가 물었을까?',
 };
@@ -263,7 +265,7 @@ export const SPECIAL_TILES = {
     historyNote: '1898년 종단 정책(영국)과 횡단 정책(프랑스)의 충돌, 프랑스 양보 → 1904년 영·프 협상.' },
 } as const;
 
-// ── 황금열쇠 (13장) ───────────────────────────────────────
+// ── 황금열쇠 (15장) ───────────────────────────────────────
 // 선생님 결정(조정 8): 식민지 매각 카드 삭제, 대출 500 → 200만원, 착취 강화는 식민지 수에 비례,
 // 저항 운동 2장·문호 개방·베를린 회의 추가
 export type GoldenKeyEffect =
@@ -276,11 +278,13 @@ export type GoldenKeyEffect =
   | 'LOAN'           // 대출, 1바퀴마다 50만원 상환
   | 'RESISTANCE'     // 저항 운동: 점수 1위 제국의 가장 많이 개발된 식민지 1단계 후퇴
   | 'OPEN_DOOR'      // 문호 개방: 중국 공동 식민통치기구 적립금을 모두 받음
-  | 'BERLIN';        // 베를린 회의: 주인 없는 아프리카 식민지 1곳을 가격대로 바로 확보 (보관)
+  | 'BERLIN';        // 베를린 회의 등: 주인 없는 식민지(regions) 1곳을 가격대로 바로 확보 (보관)
 
 export interface GoldenKey { id: string; effect: GoldenKeyEffect; text: string; cost?: number; gain?: number;
   perColony?: number; // 식민지 1곳당 얻는 돈 (착취 강화)
   reflect?: string;   // 카드를 뽑은 뒤 보여 줄 성찰 한 줄
+  title?: string;     // 카드 이름 (없으면 효과 이름)
+  regions?: ('africa' | 'asia' | 'oceania')[]; // 확보 카드가 고를 수 있는 대륙 (없으면 아프리카)
   holdable: boolean } // holdable: 뽑은 뒤 보관했다가 나중에 사용 가능 여부
 
 export const GOLDEN_KEYS: GoldenKey[] = [
@@ -294,14 +298,21 @@ export const GOLDEN_KEYS: GoldenKey[] = [
   { id: 'gk8',  effect: 'DEFENSE',     cost: 50,  holdable: true,  text: '적국의 공격을 방어한다. 단, 전쟁 비용으로 50만원을 지불해야 한다.' },
   { id: 'gk9',  effect: 'ALLIANCE',               holdable: true,  text: '특정 적국과 동맹을 맺을 수 있다. 단, 동맹기간은 2바퀴로 제한한다. (동맹은 거절될 수 있으며, 동맹 기간 중 무역대금은 반으로 나눈다.)' },
   { id: 'gk10', effect: 'LOAN',        gain: 200, holdable: false, text: '국제은행으로부터 200만원의 자금을 대출받을 수 있다. 단, 대출받은 자금은 1바퀴마다 50만원씩 상환해야 한다.' },
-  { id: 'gk11', effect: 'RESISTANCE',             holdable: false, text: '마지마지 봉기(1905, 독일령 동아프리카)·의화단 운동(1899, 중국)처럼 식민지 사람들이 지배에 맞서 일어났다. 점수 1위 제국의 가장 많이 개발된 식민지가 1단계 후퇴한다.',
+  { id: 'gk11', effect: 'RESISTANCE',             holdable: true,  text: '마지마지 봉기(1905, 독일령 동아프리카)·의화단 운동(1899, 중국)처럼 식민지 사람들이 지배에 맞서 일어났다. 보관했다가 원할 때 쓰면 점수 1위 제국의 가장 많이 개발된 식민지가 1단계 후퇴한다.',
     reflect: '식민지 사람들은 가만히 있지 않았다. 저항은 아프리카·아시아 곳곳에서 일어났다.' },
-  { id: 'gk12', effect: 'RESISTANCE',             holdable: false, text: '세포이 항쟁(1857, 인도)·사모리 투레의 저항(1880~90년대, 서아프리카)처럼 식민지 사람들이 지배에 맞서 일어났다. 점수 1위 제국의 가장 많이 개발된 식민지가 1단계 후퇴한다.',
+  { id: 'gk12', effect: 'RESISTANCE',             holdable: true,  text: '세포이 항쟁(1857, 인도)·사모리 투레의 저항(1880~90년대, 서아프리카)처럼 식민지 사람들이 지배에 맞서 일어났다. 보관했다가 원할 때 쓰면 점수 1위 제국의 가장 많이 개발된 식민지가 1단계 후퇴한다.',
     reflect: '식민지 사람들은 가만히 있지 않았다. 저항은 아프리카·아시아 곳곳에서 일어났다.' },
   { id: 'gk13', effect: 'OPEN_DOOR',              holdable: false, text: '미국의 문호 개방 선언(1899): 중국에서 모든 열강이 똑같이 무역할 권리를 요구했다. 중국 공동 식민통치기구 적립금을 모두 받는다.',
     reflect: '열강이 \'공평하게\' 나누자고 한 것은 중국의 이권이었다. 중국 사람들의 뜻은 묻지 않았다.' },
   { id: 'gk14', effect: 'BERLIN',                 holdable: true,  text: '베를린 회의(1884~85): 유럽 열강이 아프리카 분할의 규칙을 정했다. 주인 없는 아프리카 식민지 1곳을 골라 확보 가격을 내고 바로 확보할 수 있다.',
     reflect: '아프리카의 운명을 정한 이 회의에 아프리카 사람은 한 명도 초대받지 못했다.' },
+  // 조정 18: 중후반에도 빈 땅이 남아 확보 카드 2장 추가
+  { id: 'gk15', effect: 'BERLIN', title: '미국-에스파냐 전쟁', regions: ['asia', 'oceania'], holdable: true,
+    text: '미국-에스파냐 전쟁(1898): 승리한 미국은 필리핀·괌을 차지하고 하와이를 병합했다. 주인 없는 아시아·오세아니아 식민지 1곳을 골라 확보 가격을 내고 바로 확보할 수 있다.',
+    reflect: '필리핀 사람들은 에스파냐에 맞서 독립을 선언했지만, 이번에는 미국과 싸워야 했다.' },
+  { id: 'gk16', effect: 'BERLIN', title: '영국-프랑스 협상', regions: ['africa', 'asia', 'oceania'], holdable: true,
+    text: '영국-프랑스 협상(1904): 두 나라는 이집트와 모로코를 서로의 세력권으로 인정해 주었다. 주인 없는 식민지 1곳(어느 대륙이든)을 골라 확보 가격을 내고 바로 확보할 수 있다.',
+    reflect: '열강은 서로의 몫을 인정해 주며 다툼을 줄였다. 그 땅의 사람들은 협상 자리에 없었다.' },
 ];
 
 // ── 역사 보너스용: 식민지의 실제 지배국(게임 속 4개국일 때만) ──

@@ -32,7 +32,7 @@ export const KEY_TITLES: Record<string, string> = {
   TOLL_EXEMPT: '무역대금 면제', DEFENSE: '방어', ALLIANCE: '동맹', LOAN: '대출',
   RESISTANCE: '저항 운동', OPEN_DOOR: '문호 개방', BERLIN: '베를린 회의',
 };
-export const keyTitle = (id: string) => KEY_TITLES[keyById(id).effect];
+export const keyTitle = (id: string) => keyById(id).title ?? KEY_TITLES[keyById(id).effect];
 
 export function getPlayer(s: GameState, id: PlayerId): PlayerState {
   const p = s.players.find((x) => x.id === id);
@@ -73,7 +73,7 @@ export const skillInfo = (s: GameState, id: PlayerId) => (id === 'GERMANY' && pr
 export function provokeDefense(s: GameState, colonyId: string): number {
   const c = s.colonies[colonyId];
   const allied = s.players.some((x) => x.id !== c.owner && x.id !== 'GERMANY' && !x.bankrupt && isAllied(s, c.owner!, x.id));
-  return c.stage + RULES.provokeHomeBonus + (allied ? RULES.provokeAllyBonus : 0);
+  return Math.floor(c.stage / RULES.provokeStageDiv) + RULES.provokeHomeBonus + (allied ? RULES.provokeAllyBonus : 0);
 }
 /**
  * 독일이 지금(대금을 낼 차례에) 도발할 수 없는 이유. 쓸 수 있으면 null,
@@ -91,6 +91,16 @@ export function provokeBlock(s: GameState): string | null {
   return null;
 }
 export const canProvoke = (s: GameState) => provokeBlock(s) === null;
+/** 저항 운동 카드의 대상: 점수 1위 제국(내가 아님)의 가장 많이 개발된 식민지. 쓸 수 없으면 이유 */
+export function resistanceTarget(s: GameState, me: PlayerId): { leader: PlayerId; colonyId: string | null; block: string | null } {
+  const leader = computeRanking(s)[0].id;
+  if (leader === me) return { leader, colonyId: null, block: '지금 점수 1위가 우리 나라라 쓸 수 없습니다' };
+  const colonyId = Object.keys(s.colonies).filter((c) => s.colonies[c].owner === leader && s.colonies[c].stage > 0)
+    .sort((a, b) => s.colonies[b].stage - s.colonies[a].stage || COLONIES[b].stages[s.colonies[b].stage].toll - COLONIES[a].stages[s.colonies[a].stage].toll)[0] ?? null;
+  return { leader, colonyId, block: colonyId ? null : '1위 제국에 아직 개발한 식민지가 없습니다' };
+}
+/** 확보 카드(베를린 회의 등)로 고를 수 있는 대륙 */
+export const keyRegions = (cardId: string) => keyById(cardId).regions ?? ['africa'];
 /** 대결에서 독일이 이기는지: 독일 눈 ≥ 상대 눈 + 더하는 수 */
 export const provokeWins = (g: number, d: number, plus: number) => g >= d + plus;
 

@@ -1,6 +1,6 @@
 import { COLONIES, NATIONS } from '../../data/gameData';
 import { canApply } from '../../engine/reducer';
-import { currentPlayer, isAllied, keyById, keyTitle, won } from '../../engine/selectors';
+import { currentPlayer, isAllied, keyById, keyRegions, keyTitle, nationName, resistanceTarget, won } from '../../engine/selectors';
 import type { Action, GameState } from '../../engine/types';
 import { useGame } from '../../store/gameStore';
 import Flag from './Flag';
@@ -32,12 +32,18 @@ export default function CardTargetModal({ game, cardId, onClose }: { game: GameS
   } else if (k.effect === 'BERLIN') {
     // 주인 없는 아프리카 식민지
     options = Object.entries(game.colonies)
-      .filter(([id, c]) => !c.owner && COLONIES[id].region === 'africa')
+      .filter(([id, c]) => !c.owner && keyRegions(cardId).includes(COLONIES[id].region))
       .map(([id]) => ({
         key: id,
         action: { type: 'USE_KEY', cardId, targetColonyId: id } as Action,
         label: <><b>{COLONIES[id].name}</b><small>확보 가격 {won(COLONIES[id].price)}</small></>,
       }));
+  } else if (k.effect === 'RESISTANCE') {
+    const r = resistanceTarget(game, p.id);
+    options = [{ key: 'r', action: { type: 'USE_KEY', cardId } as Action,
+      label: r.colonyId
+        ? <><Flag id={r.leader} size={16} /> <b>{nationName(r.leader)} · {COLONIES[r.colonyId].name}</b><small>1위 제국 · {COLONIES[r.colonyId].stages[game.colonies[r.colonyId].stage].name} → 1단계 후퇴</small></>
+        : <><b>쓸 수 없음</b><small>{r.block}</small></> }];
   } else if (k.effect === 'ALLIANCE') {
     options = game.players
       .filter((x) => x.id !== p.id && !x.bankrupt && !isAllied(game, p.id, x.id))

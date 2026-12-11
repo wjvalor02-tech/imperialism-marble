@@ -3,7 +3,7 @@ import { QUIZZES } from '../data/quiz';
 import { addLog, declareBankrupt, transfer } from './money';
 import { randInt, shuffle } from './rng';
 import {
-  assetRow, colonyToll, computeRanking, currentPlayer, getPlayer, investmentFor, isAllied, josa, keyById,
+  assetRow, colonyToll, computeRanking, currentPlayer, getPlayer, investmentFor, isAllied, josa, keyById, keyRegions, keyTitle, resistanceTarget,
   buyoutBlock, buyoutOffers, canProvoke, nationName, provokeDefense, provokeWins, provokePhase, skillBuyPrice, skillDevelopCost, skillInfo, skillReady, skillRefund, tileName, won,
 } from './selectors';
 import { emptyColony } from './setup';
@@ -127,6 +127,17 @@ function apply(s: GameState, a: Action): boolean {
       transfer(s, p.id, 'BANK', cost, `${COLONIES[a.colonyId].name} 담보 되찾기`);
       c.mortgage = 0;
       addLog(s, { kind: 'event', player: p.id, text: `🔓 ${nationName(p.id)}, ${COLONIES[a.colonyId].name} 담보를 되찾음` });
+      return true;
+    }
+    case 'LIBERIA_QUIZ': {
+      if (pd || p.skipTurns <= 0 || !s.settings.tileQuiz) return false;
+      s.pending = { type: 'QUIZ', quizId: QUIZZES[randInt(s, 0, QUIZZES.length - 1)].id, purpose: 'liberia' };
+      return true;
+    }
+    case 'TILE_QUIZ': {
+      if (pd?.type !== 'QUIZ_OFFER') return false;
+      if (a.accept) s.pending = { type: 'QUIZ', quizId: QUIZZES[randInt(s, 0, QUIZZES.length - 1)].id, purpose: 'ethiopia' };
+      else ethiopiaFee(s);
       return true;
     }
     case 'LIBERIA_WAIT': {
@@ -287,6 +298,27 @@ function apply(s: GameState, a: Action): boolean {
       const q = QUIZZES.find((x) => x.id === pd.quizId)!;
       const correct = q.answer === a.answer;
       addLog(s, { kind: 'key', player: p.id, text: `❓ 퀴즈 ${correct ? '정답' : '오답'}: ${q.q}` });
+      if (pd.purpose === 'ethiopia') {
+        const t = SPECIAL_TILES.ethiopia;
+        notice(s, correct
+          ? { tone: 'good', icon: '⭕', title: '정답 — 커피교역 값 면제', lines: [`${t.name}에 ${won(t.fee)}을 내지 않습니다.`], note: `독립 유지: ${t.historyNote}`, then: 'END_TURN' }
+          : { tone: 'info', icon: '❌', title: '오답 — 커피교역 값', lines: [`${t.name}에 ${won(t.fee)}을 냅니다.`], note: `독립 유지: ${t.historyNote}`, then: 'END_TURN',
+              charges: [{ to: 'BANK', amount: t.fee, reason: '에티오피아 커피교역 값' }] });
+        return true;
+      }
+      if (pd.purpose === 'liberia') {
+        if (correct) {
+          p.skipTurns = 0;
+          addLog(s, { kind: 'event', player: p.id, text: `🎉 ${nationName(p.id)}, 문제를 맞혀 라이베리아 탈출` });
+          s.pending = null; // 바로 주사위를 굴린다
+        } else {
+          p.skipTurns -= 1;
+          addLog(s, { kind: 'event', player: p.id, text: `⛓ ${nationName(p.id)}, 문제를 틀려 라이베리아에 머묾 (남은 ${p.skipTurns}턴)` });
+          notice(s, { tone: 'info', icon: '⛓', title: '라이베리아 탈출 실패', then: 'END_TURN',
+            lines: ['문제를 틀렸습니다.', p.skipTurns ? `남은 ${p.skipTurns}턴. 다음 차례에 다시 해 보세요.` : '다음 차례부터는 자유롭게 움직입니다.'] });
+        }
+        return true;
+      }
       if (correct) {
         const c1 = takeCard(s);
         const c2 = takeCard(s);
@@ -317,7 +349,7 @@ function apply(s: GameState, a: Action): boolean {
           addLog(s, { kind: 'key', player: p.id, text: `⚔ ${nationName(p.id)}이(가) ${nationName(defender.id)}의 ${COLONIES[cid].name}에 전쟁 선포` });
           if (defender.heldCards.some((id) => keyById(id).effect === 'DEFENSE')) {
             s.pending = { type: 'DEFENSE_PROMPT', attacker: p.id, defender: defender.id, colonyId: cid };
-          } else conquer(s, p.id, cid, false);
+          } else conquer(s, p.id, cid, '방어카드가 없어');
           return true;
         }
         case 'SABOTAGE': {
@@ -351,20 +383,38 @@ function apply(s: GameState, a: Action): boolean {
           // 베를린 회의: 주인 없는 아프리카 식민지 1곳을 가격대로 바로 확보
           const cid = a.targetColonyId;
           const c = cid ? s.colonies[cid] : undefined;
-          if (!cid || !c || c.owner || p.receivership || COLONIES[cid].region !== 'africa' || p.money < COLONIES[cid].price) return false;
+          if (!cid || !c || c.owner || p.receivership || !keyRegions(a.cardId).includes(COLONIES[cid].region) || p.money < COLONIES[cid].price) return false;
+          const title = keyTitle(a.cardId);
           const col = COLONIES[cid];
           discardCard(s, p, a.cardId);
-          transfer(s, p.id, 'BANK', col.price, `${col.name} 확보 (베를린 회의)`);
+          transfer(s, p.id, 'BANK', col.price, `${col.name} 확보 (${title})`);
           c.owner = p.id;
           c.stage = 0;
           c.invested = col.price;
           c.lastDevelopedLap = p.lap;
           if (!c.everOwned.includes(p.id)) c.everOwned.push(p.id);
-          addLog(s, { kind: 'key', player: p.id, text: `📜 베를린 회의: ${nationName(p.id)}, ${col.name}을(를) 식민지로 확보` });
+          addLog(s, { kind: 'key', player: p.id, text: `📜 ${title}: ${nationName(p.id)}, ${col.name}을(를) 식민지로 확보` });
           notice(s, {
-            tone: 'history', icon: '📜', title: `베를린 회의 — ${col.name} 확보`,
+            tone: 'history', icon: '📜', title: `${title} — ${col.name} 확보`,
             lines: [`${won(col.price)}을 내고 ${col.name}을(를) ${nationName(p.id)}의 식민지로 확보했습니다.`],
             note: keyById(a.cardId).reflect, then: 'RESUME',
+          });
+          return true;
+        }
+        case 'RESISTANCE': {
+          const r = resistanceTarget(s, p.id);
+          if (r.block || !r.colonyId) return false;
+          discardCard(s, p, a.cardId);
+          const cid = r.colonyId;
+          const c = s.colonies[cid];
+          const col = COLONIES[cid];
+          const lost = col.stages[c.stage];
+          c.invested = Math.max(0, c.invested - lost.cost);
+          c.stage -= 1;
+          addLog(s, { kind: 'key', player: r.leader, tile: BOARD.findIndex((t) => t.kind === 'colony' && t.colonyId === cid), text: `✊ ${nationName(p.id)}의 저항 운동 카드: ${nationName(r.leader)}의 ${col.name}에서 '${lost.name}' 후퇴` });
+          notice(s, {
+            tone: 'reflect', icon: '✊', title: `저항 운동 — ${col.name}`, then: 'RESUME', note: keyById(a.cardId).reflect,
+            lines: [`1위 제국 ${nationName(r.leader)}의 ${col.name}에서 저항이 일어나 '${lost.name}'이(가) 무너졌습니다.`, `무역대금 ${won(lost.toll)} → ${won(col.stages[c.stage].toll)}`],
           });
           return true;
         }
@@ -398,7 +448,7 @@ function apply(s: GameState, a: Action): boolean {
             `${nationName(pd.attacker)}은(는) 전쟁 비용만 잃었습니다.`],
           then: 'RESUME',
         });
-      } else conquer(s, pd.attacker, pd.colonyId, true);
+      } else conquer(s, pd.attacker, pd.colonyId, card && d.money < cost ? `방어카드는 있었지만 방어 비용(${won(cost)})이 모자라` : '방어하지 않기로 해');
       return true;
     }
     // ── 독일 세계 정책(도발) ──────────────────
@@ -463,10 +513,10 @@ function apply(s: GameState, a: Action): boolean {
       const note = g.lastProvoked ? undefined : `${GERMANY_PROVOKE.history} ${GERMANY_PROVOKE.reflect}`; // 첫 도발 때만
       g.lastProvoked = d.id;
       if (a.concede) {
-        transfer(s, d.id, g.id, RULES.provokeCompensation, `${name} 타협 보상금`);
-        addLog(s, { kind: 'event', player: d.id, text: `🤝 ${nationName(d.id)}, 보상금 ${won(RULES.provokeCompensation)}을 주고 ${name}을(를) 지킴` });
+        if (RULES.provokeCompensation) transfer(s, d.id, g.id, RULES.provokeCompensation, `${name} 타협 보상금`);
+        addLog(s, { kind: 'event', player: d.id, text: `🤝 ${nationName(d.id)}, 타협해 ${name}을(를) 지킴 (독일 대금 면제)` });
         notice(s, { tone: 'info', icon: '🤝', title: `${name} — 타협`, note, then: 'END_TURN',
-          lines: [`${nationName(d.id)}이(가) ${won(RULES.provokeCompensation)}을 주고 식민지를 지켰습니다. ${nationName(g.id)}은(는) 무역대금을 내지 않습니다.`] });
+          lines: [`${nationName(d.id)}이(가) 타협해 식민지를 지켰습니다.${RULES.provokeCompensation ? ` 보상금 ${won(RULES.provokeCompensation)}을 주었습니다.` : ''} ${nationName(g.id)}은(는) 이번 무역대금을 내지 않습니다.`] });
         return true;
       }
       const gd = randInt(s, 1, 6);
@@ -482,7 +532,8 @@ function apply(s: GameState, a: Action): boolean {
         if (!c.everOwned.includes(g.id)) c.everOwned.push(g.id);
         addLog(s, { kind: 'event', player: g.id, text: `⚔ 도발 성공 (${gd} 대 ${dd + plus}): ${nationName(g.id)}이(가) ${nationName(d.id)}의 ${name}을(를) 빼앗음` });
         notice(s, { tone: 'bad', icon: '⚔', title: `도발 성공 — ${name}`, duel: show, note: note ?? '지배국이 바뀌어도 그 땅에 사는 사람들의 삶은 나아졌을까?', then: 'END_TURN',
-          lines: [duel, `${name}이(가) ${nationName(g.id)}의 식민지가 되었습니다. 개발 단계는 그대로입니다.`] });
+          lines: [duel, `${name}이(가) ${nationName(g.id)}의 식민지가 되었습니다. 개발 단계는 그대로입니다.`,
+            ...(d.heldCards.some((id) => keyById(id).effect === 'DEFENSE') ? [`🛡 방어카드는 '전쟁' 카드만 막습니다. 도발을 거부해 벌어진 주사위 대결에서는 쓸 수 없습니다.`] : [])] });
       } else {
         const fine = pd.toll * RULES.provokeTollPenalty;
         addLog(s, { kind: 'event', player: g.id, text: `🚫 도발 실패 (${gd} 대 ${dd + plus}): ${nationName(g.id)}, 외교적으로 고립 — 무역대금 ${won(fine)}` });
@@ -792,9 +843,8 @@ function resolveTile(s: GameState) {
       return;
     }
     case 'ethiopia': {
-      const t = SPECIAL_TILES.ethiopia;
-      notice(s, { kind: 'tile', tone: 'history', icon: '☕', title: t.name, lines: [t.text], note: `독립 유지: ${t.historyNote}`,
-        charges: [{ to: 'BANK', amount: t.fee, reason: '에티오피아 커피교역 값' }], then: 'END_TURN' });
+      if (s.settings.tileQuiz) s.pending = { type: 'QUIZ_OFFER', tile: 'ethiopia' };
+      else ethiopiaFee(s);
       return;
     }
     case 'china': {
@@ -834,7 +884,7 @@ function resolveTile(s: GameState) {
 function spendSkill(s: GameState, p: PlayerState, what: string, tile = p.position): boolean {
   const first = !p.skillUsed;
   p.skillUsed = (p.skillUsed ?? 0) + 1;
-  p.skillCd = RULES.skillCooldown;
+  p.skillCd = p.id === 'GERMANY' && provokePhase(s) ? RULES.provokeCooldown : RULES.skillCooldown;
   addLog(s, { kind: 'event', player: p.id, tile, text: `✨ ${nationName(p.id)} 「${skillInfo(s, p.id).name}」: ${what}` });
   return first;
 }
@@ -850,6 +900,12 @@ function afterMove(s: GameState): Continuation {
 }
 
 /** 한 바퀴 결산: 지난 바퀴에 거둔·낸 무역대금과 출발 통과 수입·지출, 자금 변화 */
+function ethiopiaFee(s: GameState) {
+  const t = SPECIAL_TILES.ethiopia;
+  notice(s, { kind: 'tile', tone: 'history', icon: '☕', title: t.name, lines: [t.text], note: `독립 유지: ${t.historyNote}`,
+    charges: [{ to: 'BANK', amount: t.fee, reason: '에티오피아 커피교역 값' }], then: 'END_TURN' });
+}
+
 function lapSummary(s: GameState) {
   const p = currentPlayer(s);
   const r = p.lapReport ?? { colonies: 0, income: 0, toll: 0, repay: 0, bonus: 0, mortgagePaid: 0 };
@@ -857,13 +913,13 @@ function lapSummary(s: GameState) {
   const diff = p.money - start;
   const sign = (n: number) => (n === 0 ? '변화 없음' : n > 0 ? `+${won(n)}` : `−${won(-n)}`);
   const lines = [
+    ...(r.revolt ? [`✊ 독립 운동: ${r.revolt}이(가) 지배에서 벗어나 주인 없는 땅이 되었습니다. 식민지가 ${RULES.revoltFrom}곳 이상이거나 2위보다 ${RULES.revoltLead}점 이상 앞서면 출발을 지날 때 일어날 수 있고, 방어카드로는 막을 수 없습니다.`] : []),
     `💰 다른 나라에게서 거둔 무역대금 +${won(p.lapTollIn ?? 0)}`,
     `💸 다른 나라에 낸 무역대금 −${won(p.lapTollOut ?? 0)}`,
     `🌍 식민지 수입 +${won(r.income)} (식민지 ${r.colonies}곳 × ${won(s.settings.colonyIncome ?? 0)})`,
     `🏁 출발 통행료 −${won(r.toll)}`,
   ];
   if (r.repay) lines.push(`🏦 빚 갚기 −${won(r.repay)} (남은 빚 ${won(p.loan)})`);
-  if (r.revolt) lines.push(`✊ 독립 운동: ${r.revolt}이(가) 지배에서 벗어나 주인 없는 땅이 되었습니다 (식민지가 ${RULES.revoltFrom}곳 이상이거나 2위보다 ${RULES.revoltLead}점 이상 앞서면 일어날 수 있음)`);
   if (r.upkeep) lines.push(`⚔ 식민지 통치 비용 −${won(r.upkeep)} (식민지가 ${RULES.upkeepFree}곳을 넘으면 1곳마다 ${won(RULES.upkeepPer)})`);
   if (r.mortgagePaid) lines.push(`🔓 담보 갚기 (담보 식민지 수입) ${won(r.mortgagePaid)}`);
   if (r.bonus) lines.push(`🤝 후발 제국 지원 +${won(r.bonus)} (1위와의 점수 차)`);
@@ -921,7 +977,7 @@ function sellColony(s: GameState, pid: PlayerId, cid: string): number {
   return price;
 }
 
-function conquer(s: GameState, attacker: PlayerId, cid: string, declined: boolean) {
+function conquer(s: GameState, attacker: PlayerId, cid: string, why: string) {
   const c = s.colonies[cid];
   const loser = c.owner!;
   c.owner = attacker;
@@ -932,7 +988,7 @@ function conquer(s: GameState, attacker: PlayerId, cid: string, declined: boolea
   addLog(s, { kind: 'key', player: attacker, text: `⚔ ${nationName(attacker)}이(가) ${nationName(loser)}의 ${col.name}을(를) 빼앗음 (${col.stages[c.stage].name} 그대로)` });
   notice(s, {
     tone: 'bad', icon: '⚔', title: `${col.name} 점령`,
-    lines: [`${declined ? '방어하지 않아' : '방어카드가 없어'} ${nationName(loser)}의 ${col.name}이(가) ${nationName(attacker)}에게 넘어갔습니다.`,
+    lines: [`⚔ 전쟁 카드: ${why} ${nationName(loser)}의 ${col.name}이(가) ${nationName(attacker)}에게 넘어갔습니다.`,
       `식민화 단계(${col.stages[c.stage].name})는 그대로 유지됩니다.`],
     note: '지배국이 바뀌어도 그 땅에 사는 사람들의 삶은 나아졌을까?',
     then: 'RESUME',
@@ -997,20 +1053,6 @@ function applyDrawn(s: GameState, id: string) {
     const pool = s.chinaPool;
     transfer(s, 'CHINA_POOL', p.id, pool, '문호 개방 (중국 적립금)', true);
     result = pool ? `중국 공동 식민통치기구 적립금 ${won(pool)}을 모두 받았습니다.` : '아직 쌓인 적립금이 없습니다.';
-  } else if (k.effect === 'RESISTANCE') {
-    // 저항은 가장 강한 제국(점수 1위)에서: 그 나라의 가장 많이 개발된 식민지 (같으면 무역대금이 큰 곳)
-    const leader = computeRanking(s)[0].id;
-    const cid = Object.keys(s.colonies).filter((c) => s.colonies[c].owner === leader && s.colonies[c].stage > 0)
-      .sort((a, b) => s.colonies[b].stage - s.colonies[a].stage || COLONIES[b].stages[s.colonies[b].stage].toll - COLONIES[a].stages[s.colonies[a].stage].toll)[0];
-    if (cid) {
-      const c = s.colonies[cid];
-      const col = COLONIES[cid];
-      const lost = col.stages[c.stage];
-      c.invested = Math.max(0, c.invested - lost.cost);
-      c.stage -= 1;
-      addLog(s, { kind: 'key', player: leader, text: `✊ ${nationName(leader)}의 ${col.name}에서 저항 운동 — '${lost.name}' 후퇴` });
-      result = `1위 제국 ${nationName(leader)}의 ${col.name}에서 저항이 일어나 '${lost.name}'이(가) 무너졌습니다. 무역대금 ${won(lost.toll)} → ${won(col.stages[c.stage].toll)}`;
-    } else result = `1위 제국 ${nationName(leader)}에는 아직 개발한 식민지가 없어 피해가 없었습니다.`;
   } else result = '';
   s.discard.push(id);
   s.pending = { type: 'KEY_DRAWN', cardId: id, kept: false, ...(result ? { result } : {}) };

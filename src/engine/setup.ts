@@ -22,6 +22,7 @@ export const DEFAULT_SETTINGS: Settings = {
   cashScore: true,
   colonyUpkeep: true,
   colonyRevolt: true,
+  tileQuiz: true,
   nationSkills: true,
   decisionTimeSec: RULES.decisionTimeSec,
   noBankruptcy: RULES.noBankruptcy,

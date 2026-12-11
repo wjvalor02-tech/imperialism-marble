@@ -9,7 +9,7 @@ import KeyCard from './KeyCard';
 import SkillChip from './SkillChip';
 import Modal from './Modal';
 
-const ACTIVE_USE = new Set(['WAR', 'SABOTAGE', 'ALLIANCE', 'BERLIN']);
+const ACTIVE_USE = new Set(['WAR', 'SABOTAGE', 'ALLIANCE', 'BERLIN', 'RESISTANCE']);
 
 interface Props {
   game: GameState;

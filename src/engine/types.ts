@@ -20,6 +20,7 @@ export interface Settings {
   diceChoice: boolean; // 주사위 2개: 합계 또는 한 개만큼 이동할지 고름
   lapSummary: boolean; // 출발을 지날 때 한 바퀴 결산 창
   historyBonus: boolean; // 역사 보너스 점수 사용
+  tileQuiz?: boolean; // 조정 18: 에티오피아·라이베리아에서 문제 풀기 선택 (없으면 예전 규칙)
   colonyRevolt?: boolean; // 독립 운동 (조정 16, 없으면 예전 규칙)
   colonyUpkeep?: boolean; // 식민지 통치 비용 (조정 16, 없으면 예전 규칙)
   cashScore?: boolean; // 승리 점수에 자금 점수(현금 − 빚)를 더함 (조정 15, 없으면 예전 규칙)
@@ -104,7 +105,8 @@ export type Pending =
     }
   | { type: 'KEY_DRAWN'; cardId: string; kept: boolean; result?: string } // result: 바로 쓰인 카드의 결과 한 줄
   | { type: 'KEY_CHOICE'; cardIds: [string, string] }
-  | { type: 'QUIZ'; quizId: string }
+  | { type: 'QUIZ'; quizId: string; purpose?: 'ethiopia' | 'liberia' } // purpose 없으면 황금열쇠 퀴즈
+  | { type: 'QUIZ_OFFER'; tile: 'ethiopia' } // 조정 18: 문제를 풀지, 벌금을 낼지
   | { type: 'DEFENSE_PROMPT'; attacker: PlayerId; defender: PlayerId; colonyId: string }
   | { type: 'BUYOUT_CHOOSE'; colonyId: string; owner: PlayerId; then: Continuation } // 매입 협정: 값을 고르는 중 (무역대금은 이미 냄)
   | { type: 'BUYOUT_RESPONSE'; buyer: PlayerId; owner: PlayerId; colonyId: string; price: number; then: Continuation } // 주인이 수락/거절
@@ -205,6 +207,8 @@ export type Action =
   | { type: 'REDEEM'; colonyId: string }
   | { type: 'MOVE_CHOOSE'; steps: number; skill?: boolean }
   | { type: 'LIBERIA_WAIT' }
+  | { type: 'LIBERIA_QUIZ' } // 조정 18: 주사위 대신 문제로 탈출 시도
+  | { type: 'TILE_QUIZ'; accept: boolean } // 조정 18: 에티오피아에서 문제 풀기(true) / 벌금(false)
   | { type: 'TIME_UP'; now?: boolean } // now: 교사가 지금 바로 끝냄 (진행 중인 차례도 멈춤)
   | { type: 'GO_REFLECTION' }
   | { type: 'HOST_ADJUST_MONEY'; player: PlayerId; delta: number; reason: string }
