@@ -28,7 +28,7 @@ export const RULES = {
   mortgageInterest: 0.1,       // 담보를 되찾을 때 받은 돈 + 10%
   noBankruptcy: true,          // 파산 대신 '국제은행 관리(채무국)'로 계속 참여
   sabotageStages: 2,           // 조정 17: 중요시설 파괴 카드는 식민화 단계를 2단계 낮춘다 (1단계뿐이면 1단계)
-  cashPerPoint: 50,            // 조정 15: 승리 점수에 자금 점수 = (현금 − 남은 빚) ÷ 50만원 (내림). 빚이 더 많으면 음수
+  cashPerPoint: 50,            // 조정 15·19: 자금 점수 = 처음 자금보다 늘어난 돈 ÷ 50만원(내림, 줄면 0) − 남은 빚 ÷ 50만원(내림)
   catchUpBonus: 50,            // 조정 11: 후발 제국 지원 — 출발을 지날 때 1위와 점수 차 1점마다 catchUpPerPoint (최대 50만원)
   catchUpPerPoint: 10,
   // 조정 16: 식민지 통치 비용 — 출발을 지날 때 식민지(파쇼다 제외)가 upkeepFree곳을 넘으면, 넘는 1곳마다 upkeepPer만원
@@ -304,13 +304,13 @@ export const GOLDEN_KEYS: GoldenKey[] = [
     reflect: '식민지 사람들은 가만히 있지 않았다. 저항은 아프리카·아시아 곳곳에서 일어났다.' },
   { id: 'gk13', effect: 'OPEN_DOOR',              holdable: false, text: '미국의 문호 개방 선언(1899): 중국에서 모든 열강이 똑같이 무역할 권리를 요구했다. 중국 공동 식민통치기구 적립금을 모두 받는다.',
     reflect: '열강이 \'공평하게\' 나누자고 한 것은 중국의 이권이었다. 중국 사람들의 뜻은 묻지 않았다.' },
-  { id: 'gk14', effect: 'BERLIN',                 holdable: true,  text: '베를린 회의(1884~85): 유럽 열강이 아프리카 분할의 규칙을 정했다. 주인 없는 아프리카 식민지 1곳을 골라 확보 가격을 내고 바로 확보할 수 있다.',
+  { id: 'gk14', effect: 'BERLIN', title: '아프리카 땅 확보', holdable: true,  text: '베를린 회의(1884~85): 유럽 열강이 아프리카 분할의 규칙을 정했다. 주인 없는 아프리카 식민지 1곳을 골라 확보 가격을 내고 바로 확보할 수 있다.',
     reflect: '아프리카의 운명을 정한 이 회의에 아프리카 사람은 한 명도 초대받지 못했다.' },
   // 조정 18: 중후반에도 빈 땅이 남아 확보 카드 2장 추가
-  { id: 'gk15', effect: 'BERLIN', title: '미국-에스파냐 전쟁', regions: ['asia', 'oceania'], holdable: true,
+  { id: 'gk15', effect: 'BERLIN', title: '아시아·태평양 땅 확보', regions: ['asia', 'oceania'], holdable: true,
     text: '미국-에스파냐 전쟁(1898): 승리한 미국은 필리핀·괌을 차지하고 하와이를 병합했다. 주인 없는 아시아·오세아니아 식민지 1곳을 골라 확보 가격을 내고 바로 확보할 수 있다.',
     reflect: '필리핀 사람들은 에스파냐에 맞서 독립을 선언했지만, 이번에는 미국과 싸워야 했다.' },
-  { id: 'gk16', effect: 'BERLIN', title: '영국-프랑스 협상', regions: ['africa', 'asia', 'oceania'], holdable: true,
+  { id: 'gk16', effect: 'BERLIN', title: '빈 땅 확보', regions: ['africa', 'asia', 'oceania'], holdable: true,
     text: '영국-프랑스 협상(1904): 두 나라는 이집트와 모로코를 서로의 세력권으로 인정해 주었다. 주인 없는 식민지 1곳(어느 대륙이든)을 골라 확보 가격을 내고 바로 확보할 수 있다.',
     reflect: '열강은 서로의 몫을 인정해 주며 다툼을 줄였다. 그 땅의 사람들은 협상 자리에 없었다.' },
 ];

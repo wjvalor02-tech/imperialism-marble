@@ -30,7 +30,7 @@ export const keyById = (id: string) => {
 export const KEY_TITLES: Record<string, string> = {
   WAR: '전쟁', SABOTAGE: '중요시설 파괴', EXPLOIT: '착취 강화',
   TOLL_EXEMPT: '무역대금 면제', DEFENSE: '방어', ALLIANCE: '동맹', LOAN: '대출',
-  RESISTANCE: '저항 운동', OPEN_DOOR: '문호 개방', BERLIN: '베를린 회의',
+  RESISTANCE: '저항 운동', OPEN_DOOR: '문호 개방', BERLIN: '빈 땅 확보',
 };
 export const keyTitle = (id: string) => keyById(id).title ?? KEY_TITLES[keyById(id).effect];
 
@@ -183,7 +183,9 @@ export function assetRow(s: GameState, p: PlayerState): RankRow {
   const v = RULES.victoryScore;
   const hb = RULES.historyBonus;
   const history = s.settings.historyBonus ? cols.filter((c) => earnsHistoryBonus(p.id, c)).length * (p.id === 'UK' || p.id === 'FRANCE' ? hb.own : hb.block) : 0;
-  const cashPoints = s.settings.cashScore ? Math.floor((p.money - p.loan) / RULES.cashPerPoint) : 0;
+  // 조정 19: 처음 자금은 빼고 늘어난 돈만 점수 (줄어도 0점), 남은 빚은 50만원마다 −1점
+  const cashPoints = s.settings.cashScore
+    ? Math.floor(Math.max(0, p.money - s.settings.startingMoney) / RULES.cashPerPoint) - Math.floor(p.loan / RULES.cashPerPoint) : 0;
   return {
     id: p.id, cash: p.money, investment, loan: p.loan,
     total: p.bankrupt ? 0 : p.money + investment - p.loan,

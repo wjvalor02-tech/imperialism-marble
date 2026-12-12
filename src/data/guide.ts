@@ -14,7 +14,7 @@ export const GUIDE: GuidePage[] = [
     lead: '19세기 말 제국주의 열강이 되어 식민지를 차지하고 개발합니다. 끝난 뒤에는 그 땅에 살던 사람들의 입장에서 돌아봅니다.',
     items: [
       { icon: '🏆', title: '목표', text: `시간이 끝났을 때 식민지 점수가 가장 높은 나라가 이깁니다. (기본 ${RULES.timeLimitMinutes}분)` },
-      { icon: '🔢', title: '점수', text: `식민지 1곳 ${v.perColony}점 + 식민화 1단계마다 ${v.perStage}점 + 파쇼다 ${v.fashoda}점 + 역사 보너스 + 자금 점수(현금 − 빚, ${RULES.cashPerPoint}만원마다 1점).` },
+      { icon: '🔢', title: '점수', text: `식민지 1곳 ${v.perColony}점 + 식민화 1단계마다 ${v.perStage}점 + 파쇼다 ${v.fashoda}점 + 역사 보너스 + 자금 점수(처음 자금보다 늘어난 돈 ${RULES.cashPerPoint}만원마다 1점, 빚은 빼기). 처음에는 모두 0점입니다.` },
       { icon: '💰', title: '시작 자금', text: `${RULES.startingMoney}만원으로 시작합니다.` },
     ],
   },

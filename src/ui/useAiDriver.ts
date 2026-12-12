@@ -9,8 +9,9 @@ import { useGame } from '../store/gameStore';
 export function useAiDriver(game: GameState, busy: boolean) {
   const ai = useGame((s) => s.session.ai);
   const role = useNet((s) => s.role);
+  const running = useGame((s) => s.timerRunning);
   useEffect(() => {
-    if (role === 'client' || busy || game.phase !== 'PLAYING') return;
+    if (role === 'client' || busy || !running || game.phase !== 'PLAYING') return;
     const actor = actorOf(game);
     if (!ai.includes(actor)) return;
     const t = window.setTimeout(() => {
@@ -19,5 +20,5 @@ export function useAiDriver(game: GameState, busy: boolean) {
       useGame.getState().dispatch(chooseAiAction(game, actor));
     }, aiDelayMs(game));
     return () => clearTimeout(t);
-  }, [game, busy, ai, role]);
+  }, [game, busy, ai, role, running]);
 }

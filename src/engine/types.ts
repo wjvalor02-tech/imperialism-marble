@@ -143,7 +143,7 @@ export interface RankRow {
   stages: number; // 식민화 단계 합
   fashoda: boolean;
   history: number; // 역사 보너스 점수
-  cashPoints: number; // 자금 점수 = (현금 − 빚) ÷ cashPerPoint
+  cashPoints: number; // 자금 점수 = 처음보다 늘어난 현금 ÷ cashPerPoint − 빚 ÷ cashPerPoint (조정 19)
   score: number; // 식민지 점수 (승리 기준)
   bankrupt: boolean;
 }

@@ -148,6 +148,9 @@ export default function DecisionModal({ game }: { game: GameState }) {
             → 무역대금 <b>{won(pd.amount)}</b>을 <Flag id={pd.owner} size={18} /> {nationName(pd.owner)}에 지불합니다.
           </p>
           {pd.allied && <p className="m-note">동맹 중이라 {won(pd.baseAmount)}의 절반만 냅니다.</p>}
+          {!isF && !!game.colonies[pd.colonyId].mortgage && (
+            <p className="m-note warn-note">🏦 이 식민지는 담보 중입니다. 대금은 {josa(`${nationName(pd.owner)}이(가)`)} 아니라 <b>국제은행</b>으로 가서 담보를 갚는 데 쓰입니다{game.colonies[pd.colonyId].mortgage! < pd.amount ? ` (담보 ${won(game.colonies[pd.colonyId].mortgage!)}를 넘는 돈만 ${nationName(pd.owner)}에)` : ''}.</p>
+          )}
           {pd.then === 'DRAW_KEY' && <p className="m-note">🔑 대금을 낸 뒤 황금열쇠를 뽑습니다.</p>}
           {provokeBlock(game) && <p className="m-note">✨ 세계 정책(도발)을 쓸 수 없습니다: {provokeBlock(game)}</p>}
           {buyoutBlock(game) === null && <p className="m-note">🤝 대금을 낸 뒤 이 식민지를 사겠다고 제안할 수 있습니다. 상대가 받아들여야 성립합니다.</p>}

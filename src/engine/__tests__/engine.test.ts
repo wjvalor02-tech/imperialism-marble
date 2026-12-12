@@ -1021,14 +1021,17 @@ describe('조정 15: 자금 점수와 매입 협정(합의제)', () => {
     return s;
   };
 
-  it('자금 점수: (현금 − 빚) ÷ 50만원, 내림', () => {
-    const s = createGame(ALL, K, 3);
-    getPlayer(s, 'UK').money = 349;
-    getPlayer(s, 'FRANCE').loan = 100;
+  it('자금 점수(조정 19): 처음 자금보다 늘어난 돈 ÷ 50만원(줄면 0) − 빚 ÷ 50만원, 처음에는 0점', () => {
+    const s = createGame(ALL, K, 3); // 처음 자금 500
+    getPlayer(s, 'UK').money = 349; // 줄었으니 0
+    getPlayer(s, 'FRANCE').money = 620; // +120 → 2점
+    getPlayer(s, 'FRANCE').loan = 100; // −2점
+    getPlayer(s, 'GERMANY').money = 599; // +99 → 1점
     const row = (id: PlayerId) => computeRanking(s).find((r) => r.id === id)!;
-    expect(row('UK').cashPoints).toBe(6);
-    expect(row('FRANCE').cashPoints).toBe(8);
-    expect(row('USA').score).toBe(10);
+    expect(row('UK').cashPoints).toBe(0);
+    expect(row('FRANCE').cashPoints).toBe(0);
+    expect(row('GERMANY').cashPoints).toBe(1);
+    expect(row('USA').score).toBe(0);
   });
 
   it('식민지 80% 이상에 주인이 생기기 전에는 열리지 않는다', () => {

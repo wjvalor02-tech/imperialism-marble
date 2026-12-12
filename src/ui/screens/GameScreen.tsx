@@ -9,6 +9,7 @@ import HostPanel from '../components/HostPanel';
 import PlayerPanel from '../components/PlayerPanel';
 import SkillBurst from '../components/SkillBurst';
 import TopBar from '../components/TopBar';
+import PauseOverlay from '../components/PauseOverlay';
 import { sound } from '../sound';
 import { ControlContext } from '../controlContext';
 import { useAiDriver } from '../useAiDriver';
@@ -23,6 +24,9 @@ export default function GameScreen({ game }: { game: GameState }) {
   const [host, setHost] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const elapsed = useGame((s) => s.elapsedSec);
+  const session = useGame((s) => s.session);
+  const running = useGame((s) => s.timerRunning);
+  const paused = session.mode === 'single' && !running && game.phase === 'PLAYING';
   const control = useControl(game);
   useAiDriver(game, busy);
   const timeLeft = useDecisionTimer(game, busy);
@@ -74,6 +78,7 @@ export default function GameScreen({ game }: { game: GameState }) {
       {tile !== null && !game.pending && <ColonyModal game={game} index={tile} onClose={() => setTile(null)} />}
       {card && canAct && <CardTargetModal game={game} cardId={card} onClose={() => setCard(null)} />}
       {host && <HostPanel game={game} onClose={() => setHost(false)} />}
+      {paused && <PauseOverlay />}
     </div>
     </ControlContext.Provider>
   );

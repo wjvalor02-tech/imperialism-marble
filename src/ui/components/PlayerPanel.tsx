@@ -1,4 +1,4 @@
-import { NATIONS } from '../../data/gameData';
+import { NATIONS, RULES } from '../../data/gameData';
 import { REGION } from '../tileInfo';
 import { allianceOf, assetRow, computeRanking, currentPlayer, keyById, keyTitle, monopolyRegions, nationName, ownedColonies, won } from '../../engine/selectors';
 import type { GameState } from '../../engine/types';
@@ -52,6 +52,11 @@ export default function PlayerPanel({ game, canAct, onUseCard }: Props) {
                   {game.settings.diceChoice && <div><dt>선택권</dt><dd>{p.moveChoicesLeft ?? game.settings.moveChoices ?? 0}장</dd></div>}
                   {p.loan > 0 && <div><dt>남은 대출</dt><dd className="neg">{won(p.loan)}</dd></div>}
                 </dl>
+                <p className="pscore" title="점수 내역">
+                  식민지 {row.colonies}{row.fashoda ? ' + 파쇼다 ' + RULES.victoryScore.fashoda : ''} · 단계 {row.stages}
+                  {game.settings.historyBonus && <> · 역사 {row.history > 0 ? '+' : ''}{row.history}</>}
+                  {game.settings.cashScore && <> · 자금 {row.cashPoints > 0 ? '+' : ''}{row.cashPoints}</>}
+                </p>
                 <div className="pchips">
                 {game.settings.nationSkills && <SkillChip game={game} player={p} />}
                 <div className="pbadges">
@@ -65,13 +70,15 @@ export default function PlayerPanel({ game, canAct, onUseCard }: Props) {
                 )}
                 {p.heldCards.length > 0 && canSee(p.id) && (
                   <div className="pkeys">
-                    {p.heldCards.map((id) => {
+                    {[...new Set(p.heldCards.map(keyTitle))].map((title) => {
+                      const ids = p.heldCards.filter((x) => keyTitle(x) === title);
+                      const id = ids[0];
                       const k = keyById(id);
                       const usable = isCur && canAct && ACTIVE_USE.has(k.effect);
                       return (
-                        <button key={id} className={`keychip ${usable ? 'usable' : ''}`}
+                        <button key={title} className={`keychip ${usable ? 'usable' : ''}`}
                           title="눌러서 카드 내용 보기" onClick={() => setViewing({ owner: p.id, cardId: id })}>
-                          🔑 {keyTitle(id)}
+                          🔑 {title}{ids.length > 1 && <b className="kcount"> ×{ids.length}</b>}
                           {!ACTIVE_USE.has(k.effect) && <small>상황 시 자동</small>}
                         </button>
                       );

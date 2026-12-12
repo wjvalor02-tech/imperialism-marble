@@ -10,7 +10,7 @@ import Flag from './Flag';
 const mmss = (sec: number) => `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
 
 export default function TopBar({ game, onHost }: { game: GameState; onHost: () => void }) {
-  const { elapsedSec, timerRunning, muted, setMuted, session, musicOn, setMusicOn } = useGame();
+  const { elapsedSec, timerRunning, setTimerRunning, muted, setMuted, session, musicOn, setMusicOn } = useGame();
   const { role, myNation, room, status, kind } = useNet();
   const limit = game.settings.timeLimitMinutes * 60;
   const left = Math.max(0, limit - elapsedSec);
@@ -32,6 +32,9 @@ export default function TopBar({ game, onHost }: { game: GameState; onHost: () =
         ) : <>경과 {mmss(elapsedSec)}</>}
       </div>
       <div className="top-actions">
+        {session.mode === 'single' && role !== 'client' && game.phase === 'PLAYING' && (
+          <button className="btn small" onClick={() => setTimerRunning(false)} aria-label="일시정지·저장" title="일시정지·저장">⏸</button>
+        )}
         <button className={`btn small ${musicOn ? '' : 'off'}`} onClick={() => { if (!musicOn) startMusic(); setMusicOn(!musicOn); }} aria-label={musicOn ? '배경음악 끄기' : '배경음악 켜기'} title="배경음악">🎵</button>
         <button className="btn small" onClick={() => setMuted(!muted)} aria-label={muted ? '효과음 켜기' : '효과음 끄기'} title="효과음">{muted ? '🔇' : '🔊'}</button>
         {role === 'client'

@@ -25,6 +25,7 @@ interface Store {
   session: Session;
   elapsedSec: number;
   timerRunning: boolean;
+  suspendSeq: number; // '저장하고 나가기'를 누를 때마다 1씩 (저장 안 함)
   muted: boolean;
   musicOn: boolean;
   hostPin: string;
@@ -35,6 +36,7 @@ interface Store {
   quitToMenu: () => void;
   tick: () => void;
   setTimerRunning: (v: boolean) => void;
+  suspend: () => void;
   setMuted: (v: boolean) => void;
   setMusicOn: (v: boolean) => void;
   setReflection: (k: string, v: string) => void;
@@ -65,6 +67,7 @@ export const useGame = create<Store>()(
       session: DEFAULT_SESSION,
       elapsedSec: 0,
       timerRunning: true,
+      suspendSeq: 0,
       muted: false,
       musicOn: true,
       hostPin: '0000',
@@ -95,6 +98,7 @@ export const useGame = create<Store>()(
         if (limit > 0 && next >= limit && !game.timeUp) dispatch({ type: 'TIME_UP' });
       },
       setTimerRunning: (v) => set({ timerRunning: v }),
+      suspend: () => set((st) => ({ timerRunning: false, suspendSeq: st.suspendSeq + 1 })),
       setMuted: (v) => set({ muted: v }),
       setMusicOn: (v) => set({ musicOn: v }),
       setReflection: (k, v) => set((st) => ({ reflections: { ...st.reflections, [k]: v } })),

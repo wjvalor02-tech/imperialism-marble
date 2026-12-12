@@ -27,6 +27,9 @@ export default function App() {
   const [guide, setGuide] = useState(false); // 게임 룰 안내: 나라·설정을 고르기 전, 또는 첫 화면의 [게임 방법]
   // 새로고침 후 저장된 게임이 있으면 [이어하기]부터 묻는다 (그동안 타이머는 멈춤)
   const [askResume, setAskResume] = useState(() => !wantsJoin() && useGame.getState().game?.phase === 'PLAYING');
+  // 싱글모드 [저장하고 나가기]: 게임은 그대로 두고 [이어하기] 화면으로
+  const suspendSeq = useGame((s) => s.suspendSeq);
+  useEffect(() => { if (suspendSeq) setAskResume(true); }, [suspendSeq]);
 
   // 배경음악: 브라우저 정책상 첫 터치·클릭 뒤에 시작. 켜기/끄기 설정을 따른다
   const musicOn = useGame((s) => s.musicOn);
@@ -77,7 +80,7 @@ export default function App() {
     if (setupMode) return <SetupScreen mode={setupMode} onBack={() => setSetupMode(null)} />;
     return <ModeScreen onPick={(m) => { setSetupMode(m); setGuide(true); }} onGuide={() => setGuide(true)} onJoin={() => setJoining(true)} />;
   }
-  if (askResume && game.phase === 'PLAYING') return <ResumeScreen game={game} onResume={() => setAskResume(false)} />;
+  if (askResume && game.phase === 'PLAYING') return <ResumeScreen game={game} onResume={() => { setAskResume(false); useGame.getState().setTimerRunning(true); }} />;
   return route(game);
 }
 

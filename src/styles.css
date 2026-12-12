@@ -1099,3 +1099,17 @@ button.toast span { margin-left: 10px; opacity: .8; }
 /* 관리 화면: 게임 끝내기 */
 .end-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin: .4rem 0 .8rem; }
 .end-bar b { color: #8a1c14; }
+
+/* 나라 카드 점수 내역 */
+.pscore { margin: 2px 0 0; font-size: 13px; color: var(--ink-2); }
+.keychip .kcount { margin-left: 2px; }
+.warn-note { border-left: 4px solid #8a5a00; }
+
+/* 싱글모드 일시정지 */
+.pause-overlay { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; background: rgba(20, 12, 6, .72); }
+.pause-card { background: var(--paper, #fffaf0); border-radius: 16px; padding: 28px 32px; max-width: min(560px, 92vw); text-align: center; box-shadow: 0 12px 40px rgba(0,0,0,.4); }
+.pause-card h2 { margin: 0 0 8px; font-size: 30px; }
+.pause-card .btn-row { justify-content: center; margin: 16px 0 8px; }
+
+/* 결정 창이 떠 있어도 위 막대(일시정지·관리)는 누를 수 있게 */
+.topbar { position: relative; z-index: 56; }

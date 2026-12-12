@@ -395,7 +395,7 @@ function apply(s: GameState, a: Action): boolean {
           if (!c.everOwned.includes(p.id)) c.everOwned.push(p.id);
           addLog(s, { kind: 'key', player: p.id, text: `📜 ${title}: ${nationName(p.id)}, ${col.name}을(를) 식민지로 확보` });
           notice(s, {
-            tone: 'history', icon: '📜', title: `${title} — ${col.name} 확보`,
+            tone: 'history', icon: '📜', title: `${title} — ${col.name}`,
             lines: [`${won(col.price)}을 내고 ${col.name}을(를) ${nationName(p.id)}의 식민지로 확보했습니다.`],
             note: keyById(a.cardId).reflect, then: 'RESUME',
           });
