@@ -52,7 +52,7 @@ export interface PlayerState {
   lapStart?: number;
   lapTollIn?: number;
   lapTollOut?: number;
-  lapReport?: { colonies: number; income: number; toll: number; repay: number; bonus: number; mortgagePaid: number; upkeep?: number; revolt?: string };
+  lapReport?: { colonies: number; income: number; toll: number; repay: number; bonus: number; mortgagePaid: number; upkeep?: number; revolt?: string; revoltMortgaged?: boolean };
 }
 
 export interface ColonyState {

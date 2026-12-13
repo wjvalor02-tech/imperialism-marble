@@ -5,6 +5,7 @@ import { randInt, shuffle } from './rng';
 import {
   assetRow, colonyToll, computeRanking, currentPlayer, getPlayer, investmentFor, isAllied, josa, keyById, keyRegions, keyTitle, resistanceTarget,
   buyoutBlock, buyoutOffers, canProvoke, nationName, provokeDefense, provokeWins, provokePhase, skillBuyPrice, skillDevelopCost, skillInfo, skillReady, skillRefund, tileName, won,
+  revoltRisk,
 } from './selectors';
 import { emptyColony } from './setup';
 import type { Action, Charge, Continuation, GameState, Pending, PlayerId, PlayerState } from './types';
@@ -761,6 +762,7 @@ function moveSteps(s: GameState, p: PlayerState, steps: number, kind: 'dice' | '
   // 식민지 통치 비용: 거느린 식민지가 많을수록 관리·군대 비용이 든다 (담보 중인 곳 포함)
   const ruled = Object.values(s.colonies).filter((c) => c.owner === p.id).length;
   const upkeep = s.settings.colonyUpkeep ? Math.max(0, ruled - RULES.upkeepFree) * RULES.upkeepPer : 0;
+  const lapBefore = p.lap; // 이번 바퀴에 새로 확보·개발한 식민지는 독립 운동에서 빠짐 (조정 20)
   for (let i = 0; i < passes; i++) {
     p.lap += 1;
     addLog(s, { kind: 'event', player: p.id, text: `🏁 ${nationName(p.id)} 출발 통과 (${p.lap}바퀴 완료)` });
@@ -789,16 +791,13 @@ function moveSteps(s: GameState, p: PlayerState, steps: number, kind: 'dice' | '
     }
   }
   // 독립 운동: 거느린 식민지가 많을수록 가장 덜 개발된 식민지에서 독립 운동이 일어나기 쉽다
-  const others = s.players.filter((x) => x.id !== p.id && !x.bankrupt).map((x) => assetRow(s, x).score);
-  const lead = others.length ? assetRow(s, p).score - Math.max(...others) : 0;
-  const byCount = ruled >= RULES.revoltFrom ? ruled - RULES.revoltFrom + 1 : 0;
-  const byLead = RULES.revoltLead > 0 && lead >= RULES.revoltLead ? lead - RULES.revoltLead + 1 : 0;
-  if (passes > 0 && s.settings.colonyRevolt && ruled > 0 && byCount + byLead > 0) {
+  const risk = revoltRisk(s, p, lapBefore);
+  if (passes > 0 && risk.chance > 0 && risk.target) {
     const roll = randInt(s, 1, 6);
-    if (roll <= byCount + byLead) {
-      const cid = Object.keys(s.colonies).filter((c) => s.colonies[c].owner === p.id)
-        .sort((a, b) => s.colonies[a].stage - s.colonies[b].stage || s.colonies[a].invested - s.colonies[b].invested)[0];
+    if (roll <= risk.chance) {
+      const cid = risk.target;
       const c = s.colonies[cid];
+      report.revoltMortgaged = !!c.mortgage;
       s.colonies[cid] = { ...emptyColony(), earned: c.earned, everOwned: c.everOwned };
       report.revolt = COLONIES[cid].name;
       addLog(s, { kind: 'event', player: p.id, tile: BOARD.findIndex((t) => t.kind === 'colony' && t.colonyId === cid), text: `✊ 독립 운동: ${COLONIES[cid].name}이(가) ${nationName(p.id)}의 지배에서 벗어나 주인 없는 땅이 됨 (주사위 ${roll})` });
@@ -896,7 +895,8 @@ function skillNotice(s: GameState, p: PlayerState, then: Continuation) {
 
 /** 이동한 뒤 할 일: 출발을 지났으면 한 바퀴 결산부터 */
 function afterMove(s: GameState): Continuation {
-  return (s.move.passes ?? 0) > 0 && s.settings.lapSummary ? 'LAP_SUMMARY' : 'START_DEV';
+  // 독립 운동이 일어났으면 결산 설정이 꺼져 있어도 이유를 보여 준다 (조정 20)
+  return (s.move.passes ?? 0) > 0 && (s.settings.lapSummary || currentPlayer(s).lapReport?.revolt) ? 'LAP_SUMMARY' : 'START_DEV';
 }
 
 /** 한 바퀴 결산: 지난 바퀴에 거둔·낸 무역대금과 출발 통과 수입·지출, 자금 변화 */
@@ -913,7 +913,7 @@ function lapSummary(s: GameState) {
   const diff = p.money - start;
   const sign = (n: number) => (n === 0 ? '변화 없음' : n > 0 ? `+${won(n)}` : `−${won(-n)}`);
   const lines = [
-    ...(r.revolt ? [`✊ 독립 운동: ${r.revolt}이(가) 지배에서 벗어나 주인 없는 땅이 되었습니다. 식민지가 ${RULES.revoltFrom}곳 이상이거나 2위보다 ${RULES.revoltLead}점 이상 앞서면 출발을 지날 때 일어날 수 있고, 방어카드로는 막을 수 없습니다.`] : []),
+    ...(r.revolt ? [`✊ 독립 운동: ${r.revolt}이(가) 지배에서 벗어나 주인 없는 땅가 되었습니다.${r.revoltMortgaged ? ' (담보 중이던 땅이라 남은 담보도 함께 사라졌습니다.)' : ''} 식민지가 ${RULES.revoltFrom}곳 이상이거나 2위보다 ${RULES.revoltLead}점 이상 앞서면 출발을 지날 때 가장 덜 개발된 식민지에서 일어날 수 있습니다. 이번 바퀴에 새로 확보하거나 개발한 식민지는 안전하고, 방어카드로는 막을 수 없습니다.`] : []),
     `💰 다른 나라에게서 거둔 무역대금 +${won(p.lapTollIn ?? 0)}`,
     `💸 다른 나라에 낸 무역대금 −${won(p.lapTollOut ?? 0)}`,
     `🌍 식민지 수입 +${won(r.income)} (식민지 ${r.colonies}곳 × ${won(s.settings.colonyIncome ?? 0)})`,

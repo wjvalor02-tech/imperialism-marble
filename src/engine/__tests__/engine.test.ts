@@ -3,7 +3,7 @@ import { COLONIES, GOLDEN_KEYS, RULES, SPECIAL_TILES } from '../../data/gameData
 import { QUIZZES } from '../../data/quiz';
 import { reduce } from '../reducer';
 import { nextRandom } from '../rng';
-import { buyoutBlock, computeRanking, getPlayer, provokeBlock, skillReady } from '../selectors';
+import { buyoutBlock, computeRanking, getPlayer, provokeBlock, revoltRisk, skillReady } from '../selectors';
 import { chooseAiAction, timeoutAction } from '../ai';
 import { createGame } from '../setup';
 import type { Action, GameState, PlayerId } from '../types';
@@ -1085,7 +1085,7 @@ describe('조정 16: 식민지 통치 비용', () => {
 describe('조정 16: 독립 운동', () => {
   const K = { startingMoney: 500, diceChoice: false, catchUpBonus: 0, lapSummary: false, historyBonus: false, nationSkills: false, colonyIncome: 0, colonyUpkeep: false };
   /** 영국이 식민지 n곳(알제리만 0단계, 나머지 stage단계)을 가진 채 출발을 지나도록, 이동 뒤 독립 주사위가 face가 되게 */
-  const pass = (n: number, face: number, stage = 0, rivals = true) => {
+  const pass = (n: number, face: number, stage = 0, rivals = true, hook?: (s: GameState) => void) => {
     const s = createGame(ALL, K, 3);
     const ids = Object.keys(COLONIES).filter((c) => c !== 'algeria');
     ids.slice(0, n - 1).forEach((c) => own(s, c, 'UK', stage));
@@ -1093,6 +1093,7 @@ describe('조정 16: 독립 운동', () => {
     if (rivals) (['FRANCE', 'GERMANY', 'USA'] as const).forEach((id, k) => ids.slice(n - 1 + k * n, n - 1 + (k + 1) * n).forEach((c) => own(s, c, id, stage)));
     own(s, 'algeria', 'UK', 0);
     getPlayer(s, 'UK').position = 22;
+    hook?.(s);
     for (let seed = 1; ; seed++) {
       const [v1, n1] = nextRandom(seed); const [v2, n2] = nextRandom(n1); const [v3] = nextRandom(n2);
       if (1 + Math.floor(v1 * 6) === 1 && 1 + Math.floor(v2 * 6) === 2 && 1 + Math.floor(v3 * 6) === face) { s.rngSeed = seed; break; }
@@ -1111,6 +1112,27 @@ describe('조정 16: 독립 운동', () => {
     const max = lead - RULES.revoltLead + 1;
     expect(pass(3, max, 0, false).colonies.algeria.owner).toBeNull();
     expect(pass(3, max + 1, 0, false).colonies.algeria.owner).toBe('UK');
+  });
+  it('조정 20: 이번 바퀴에 새로 확보·개발한 식민지는 독립하지 않고, 다음으로 덜 개발된 곳이 대상', () => {
+    const s = pass(f, 1, 0, true, (g) => { g.colonies.algeria.lastDevelopedLap = getPlayer(g, 'UK').lap; });
+    expect(s.colonies.algeria.owner).toBe('UK');
+    expect(Object.values(s.colonies).filter((c) => c.owner === 'UK')).toHaveLength(f - 1);
+    expect(getPlayer(s, 'UK').lapReport?.revolt).toBeTruthy();
+  });
+  it('조정 20: 대상이 모두 이번 바퀴 식민지면 일어나지 않고, 결산이 꺼져 있어도 독립 운동은 결산 창으로 알린다', () => {
+    const safe = pass(f, 1, 0, true, (g) => { for (const c of Object.values(g.colonies)) if (c.owner === 'UK') c.lastDevelopedLap = getPlayer(g, 'UK').lap; });
+    expect(Object.values(safe.colonies).filter((c) => c.owner === 'UK')).toHaveLength(f);
+    const hit = pass(f, 1);
+    expect(hit.pending?.type).toBe('NOTICE');
+    expect(JSON.stringify(hit.pending)).toContain('독립 운동');
+  });
+  it('조정 20: revoltRisk가 화면에 보여 줄 확률과 대상을 계산한다', () => {
+    const s = createGame(ALL, K, 3);
+    Object.keys(COLONIES).slice(0, f).forEach((c) => own(s, c, 'UK', 1));
+    own(s, 'algeria', 'UK', 0);
+    const r = revoltRisk(s, getPlayer(s, 'UK'));
+    expect(r.target).toBe('algeria');
+    expect(r.chance).toBeGreaterThanOrEqual(2);
   });
 });
 

@@ -1113,3 +1113,7 @@ button.toast span { margin-left: 10px; opacity: .8; }
 
 /* 결정 창이 떠 있어도 위 막대(일시정지·관리)는 누를 수 있게 */
 .topbar { position: relative; z-index: 56; }
+
+/* 조정 20: 독립 운동 위험 · 담보 풀기 */
+.revolt-risk { margin: 2px 0 0; font-size: .85em; font-weight: 700; color: #8a2b0f; }
+.turn-pop .redeem { margin-top: 6px; font-size: .9em; }

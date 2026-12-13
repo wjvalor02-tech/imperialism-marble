@@ -1,6 +1,7 @@
-import { NATIONS } from '../../data/gameData';
+import { COLONIES, NATIONS } from '../../data/gameData';
 import rhodesImg from '../../assets/tiles/rhodes.jpg';
-import { currentPlayer, won } from '../../engine/selectors';
+import { currentPlayer, ownedColonies, won } from '../../engine/selectors';
+import { redeemCost } from '../../engine/reducer';
 import type { GameState } from '../../engine/types';
 import { useGame } from '../../store/gameStore';
 import { useControlCtx } from '../controlContext';
@@ -70,6 +71,15 @@ export default function CenterPanel({ game, shown = game, rolling, busy }: { gam
               <button className="btn gold" onClick={() => dispatch({ type: 'LIBERIA_QUIZ' })}>📝 문제를 맞혀 탈출하기</button>
             )}
             {idle && p.skipTurns > 0 && twoDice && <p className="hint">⛓ 라이베리아에 묶여 있습니다 (남은 {p.skipTurns}턴). 더블이 나오면 바로 탈출합니다.</p>}
+            {idle && ownedColonies(game, p.id).filter((c) => game.colonies[c].mortgage).map((c) => {
+              const cost = redeemCost(game.colonies[c].mortgage ?? 0);
+              return (
+                <button key={c} className="btn gold redeem" disabled={p.money < cost} onClick={() => dispatch({ type: 'REDEEM', colonyId: c })}
+                  title={p.money < cost ? '돈이 모자랍니다' : '갚을 돈을 한 번에 내고 담보를 풉니다'}>
+                  🔓 {COLONIES[c].name} 담보 풀기 ({won(cost)}){p.money < cost ? ' — 돈 부족' : ''}
+                </button>
+              );
+            })}
             {idle && p.heldCards.length > 0 && p.skipTurns === 0 && <p className="hint">보관한 황금열쇠는 나라 현황 카드에서 주사위 전에 쓸 수 있어요.</p>}
           </div>
         )}

@@ -196,6 +196,23 @@ export function assetRow(s: GameState, p: PlayerState): RankRow {
   };
 }
 
+/**
+ * 독립 운동 위험 (조정 16·20): 출발을 지날 때 주사위(1~6)가 chance 이하이면
+ * 대상 식민지 중 가장 덜 개발된 곳이 주인 없는 땅이 된다.
+ * 조정 20: 이번 바퀴(lap)에 새로 확보하거나 개발한 식민지는 대상에서 빠진다.
+ */
+export function revoltRisk(s: GameState, p: PlayerState, lap = p.lap): { chance: number; target: string | null } {
+  if (!s.settings.colonyRevolt || p.bankrupt) return { chance: 0, target: null };
+  const owned = Object.keys(s.colonies).filter((c) => s.colonies[c].owner === p.id);
+  const others = s.players.filter((x) => x.id !== p.id && !x.bankrupt).map((x) => assetRow(s, x).score);
+  const lead = others.length ? assetRow(s, p).score - Math.max(...others) : 0;
+  const byCount = owned.length >= RULES.revoltFrom ? owned.length - RULES.revoltFrom + 1 : 0;
+  const byLead = RULES.revoltLead > 0 && lead >= RULES.revoltLead ? lead - RULES.revoltLead + 1 : 0;
+  const target = owned.filter((c) => s.colonies[c].lastDevelopedLap !== lap)
+    .sort((a, b) => s.colonies[a].stage - s.colonies[b].stage || s.colonies[a].invested - s.colonies[b].invested)[0] ?? null;
+  return { chance: target ? Math.min(6, byCount + byLead) : 0, target };
+}
+
 /** 순위: 식민지 점수 → 현금 − 대출 → 총자산. 파산국은 늦게 파산한 순서로 뒤에 */
 export function computeRanking(s: GameState): RankRow[] {
   const alive = alivePlayers(s).map((p) => assetRow(s, p));
