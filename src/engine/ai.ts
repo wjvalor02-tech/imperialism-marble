@@ -37,6 +37,8 @@ export function chooseAiAction(s: GameState, me: PlayerId, rand: () => number = 
         if (t) return { type: 'USE_KEY', cardId: id, targetPlayer: t.id };
       }
       if (k.effect === 'RESISTANCE' && !resistanceTarget(s, me).block) return { type: 'USE_KEY', cardId: id };
+      // 조정 22: 대출 카드는 보관했다가 돈이 모자라 보일 때 쓴다
+      if (k.effect === 'LOAN' && !p.receivership && p.money < RESERVE * 3) return { type: 'USE_KEY', cardId: id };
       if (k.effect === 'BERLIN' && !p.receivership) { // 국제은행 관리 중에는 쓸 수 없음
         // 살 수 있는 가장 비싼 주인 없는 아프리카 식민지
         const c = Object.keys(s.colonies).filter((x) => !s.colonies[x].owner && keyRegions(id).includes(COLONIES[x].region) && p.money - COLONIES[x].price >= RESERVE)

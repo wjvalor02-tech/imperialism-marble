@@ -5,7 +5,7 @@ import { randInt, shuffle } from './rng';
 import {
   assetRow, colonyToll, computeRanking, currentPlayer, getPlayer, investmentFor, isAllied, josa, keyById, keyRegions, keyTitle, resistanceTarget,
   buyoutBlock, buyoutOffers, canProvoke, nationName, provokeDefense, provokeWins, provokePhase, skillBuyPrice, skillDevelopCost, skillInfo, skillReady, skillRefund, tileName, won,
-  revoltRisk,
+  revoltRisk, leadOverRest, topDeveloped,
 } from './selectors';
 import { emptyColony } from './setup';
 import type { Action, Charge, Continuation, GameState, Pending, PlayerId, PlayerState } from './types';
@@ -428,6 +428,16 @@ function apply(s: GameState, a: Action): boolean {
           });
           return true;
         }
+        case 'LOAN': { // 조정 22: 보관했다가 원할 때 대출
+          if (p.receivership) return false;
+          discardCard(s, p, a.cardId);
+          transfer(s, 'BANK', p.id, k.gain ?? 0, '국제은행 대출 (황금열쇠)');
+          p.loan += k.gain ?? 0;
+          addLog(s, { kind: 'key', player: p.id, text: `🏦 ${nationName(p.id)}, 대출 카드로 국제은행에서 ${won(k.gain ?? 0)} 대출` });
+          notice(s, { tone: 'info', icon: '🏦', title: '국제은행 대출', then: 'RESUME',
+            lines: [`국제은행에서 ${won(k.gain ?? 0)}을 빌렸습니다.`, `출발을 지날 때마다 ${won(s.settings.loanRepayment)}씩 갚습니다. 남은 빚은 자금 점수에서 빠집니다.`] });
+          return true;
+        }
         case 'ALLIANCE': {
           const t = a.targetPlayer;
           if (!t || t === p.id) return false;
@@ -812,6 +822,26 @@ function moveSteps(s: GameState, p: PlayerState, steps: number, kind: 'dice' | '
       addLog(s, { kind: 'event', player: p.id, tile: BOARD.findIndex((t) => t.kind === 'colony' && t.colonyId === cid), text: `✊ 독립 운동: ${COLONIES[cid].name}이(가) ${nationName(p.id)}의 지배에서 벗어나 주인 없는 땅이 됨 (주사위 ${roll})` });
     }
   }
+  // 조정 22: 점수 차 독립 운동 게이지 — 2위보다 크게 앞선 채 출발을 지날 때마다 1칸, 다 차면 가장 많이 개발된 식민지 1단계 후퇴
+  if (passes > 0 && s.settings.colonyRevolt && RULES.revoltLead > 0) {
+    if (leadOverRest(s, p) >= RULES.revoltLead) {
+      p.revoltGauge = (p.revoltGauge ?? 0) + 1;
+      if (p.revoltGauge >= RULES.revoltGaugeMax) {
+        p.revoltGauge = 0;
+        const cid = topDeveloped(s, p.id);
+        if (cid) {
+          const c = s.colonies[cid];
+          const col = COLONIES[cid];
+          const lost = col.stages[c.stage];
+          c.invested = Math.max(0, c.invested - lost.cost);
+          c.stage -= 1;
+          report.stageDrop = { colony: col.name, from: lost.name, to: col.stages[c.stage].name };
+          addLog(s, { kind: 'event', player: p.id, tile: BOARD.findIndex((t) => t.kind === 'colony' && t.colonyId === cid), text: `✊ 독립 운동: ${nationName(p.id)}의 ${col.name}에서 '${lost.name}'이(가) 무너져 1단계 후퇴` });
+        }
+      }
+      report.gauge = p.revoltGauge;
+    } else p.revoltGauge = 0;
+  }
   if (passes > 0) p.lapReport = report;
   return charges;
 }
@@ -904,7 +934,7 @@ function skillNotice(s: GameState, p: PlayerState, then: Continuation) {
 /** 이동한 뒤 할 일: 출발을 지났으면 한 바퀴 결산부터 */
 function afterMove(s: GameState): Continuation {
   // 독립 운동이 일어났으면 결산 설정이 꺼져 있어도 이유를 보여 준다 (조정 20)
-  return (s.move.passes ?? 0) > 0 && (s.settings.lapSummary || currentPlayer(s).lapReport?.revolt) ? 'LAP_SUMMARY' : 'START_DEV';
+  return (s.move.passes ?? 0) > 0 && (s.settings.lapSummary || currentPlayer(s).lapReport?.revolt || currentPlayer(s).lapReport?.gauge || currentPlayer(s).lapReport?.stageDrop) ? 'LAP_SUMMARY' : 'START_DEV';
 }
 
 /** 한 바퀴 결산: 지난 바퀴에 거둔·낸 무역대금과 출발 통과 수입·지출, 자금 변화 */
@@ -927,7 +957,9 @@ function lapSummary(s: GameState) {
   const diff = p.money - start;
   const sign = (n: number) => (n === 0 ? '변화 없음' : n > 0 ? `+${won(n)}` : `−${won(-n)}`);
   const lines = [
-    ...(r.revolt ? [`✊ 독립 운동: ${r.revolt}이(가) 지배에서 벗어나 주인 없는 땅가 되었습니다.${r.revoltMortgaged ? ' (담보 중이던 땅이라 남은 담보도 함께 사라졌습니다.)' : ''} 식민지가 ${RULES.revoltFrom}곳 이상이거나 2위보다 ${RULES.revoltLead}점 이상 앞서면 출발을 지날 때 가장 덜 개발된 식민지에서 일어날 수 있습니다. 이번 바퀴에 새로 확보하거나 개발한 식민지는 안전하고, 방어카드로는 막을 수 없습니다.`] : []),
+    ...(r.revolt ? [`✊ 독립 운동: ${r.revolt}이(가) 지배에서 벗어나 주인 없는 땅이 되었습니다.${r.revoltMortgaged ? ' (담보 중이던 땅이라 남은 담보도 함께 사라졌습니다.)' : ''} 식민지가 ${RULES.revoltFrom}곳 이상이면 출발을 지날 때 가장 덜 개발된 식민지에서 일어날 수 있습니다. 이번 바퀴에 새로 확보하거나 개발한 식민지는 안전하고, 방어카드로는 막을 수 없습니다.`] : []),
+    ...(r.stageDrop ? [`✊ 독립 운동 게이지가 ${RULES.revoltGaugeMax}/${RULES.revoltGaugeMax}에 차서 ${r.stageDrop.colony}의 '${r.stageDrop.from}'이(가) 무너졌습니다 (${r.stageDrop.to}(으)로 1단계 후퇴). 게이지는 0으로 돌아갑니다.`]
+      : r.gauge ? [`✊ 독립 운동 게이지 ${r.gauge}/${RULES.revoltGaugeMax}: 2위보다 ${RULES.revoltLead}점 이상 앞선 채 출발을 지났습니다. ${RULES.revoltGaugeMax}/${RULES.revoltGaugeMax}이 되면 가장 많이 개발된 식민지가 1단계 내려갑니다. 앞선 점수가 ${RULES.revoltLead}점 밑으로 줄면 0으로 돌아갑니다.`] : []),
     `💰 다른 나라에게서 거둔 무역대금 +${won(p.lapTollIn ?? 0)}`,
     `💸 다른 나라에 낸 무역대금 −${won(p.lapTollOut ?? 0)}`,
     `🌍 식민지 수입 +${won(r.income)} (식민지 ${r.colonies}곳 × ${won(s.settings.colonyIncome ?? 0)})`,

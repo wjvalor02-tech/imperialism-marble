@@ -8,3 +8,6 @@ dist
 # PowerPoint 임시 파일
 ~$*
 *.tmp
+
+.vercel
+.env*

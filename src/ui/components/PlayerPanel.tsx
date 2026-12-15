@@ -1,6 +1,6 @@
-import { COLONIES, NATIONS, RULES } from '../../data/gameData';
+import { NATIONS, RULES } from '../../data/gameData';
 import { REGION } from '../tileInfo';
-import { allianceOf, assetRow, computeRanking, currentPlayer, keyById, keyTitle, monopolyRegions, nationName, ownedColonies, revoltRisk, won } from '../../engine/selectors';
+import { allianceOf, assetRow, computeRanking, currentPlayer, keyById, keyTitle, monopolyRegions, nationName, ownedColonies, won } from '../../engine/selectors';
 import type { GameState } from '../../engine/types';
 import { useState } from 'react';
 import { useCardVisibility } from '../useCardVisibility';
@@ -9,7 +9,7 @@ import KeyCard from './KeyCard';
 import SkillChip from './SkillChip';
 import Modal from './Modal';
 
-const ACTIVE_USE = new Set(['WAR', 'SABOTAGE', 'ALLIANCE', 'BERLIN', 'RESISTANCE']);
+const ACTIVE_USE = new Set(['WAR', 'SABOTAGE', 'ALLIANCE', 'BERLIN', 'RESISTANCE', 'LOAN']);
 
 interface Props {
   game: GameState;
@@ -57,14 +57,6 @@ export default function PlayerPanel({ game, canAct, onUseCard }: Props) {
                   {game.settings.historyBonus && <> · 역사 {row.history > 0 ? '+' : ''}{row.history}</>}
                   {game.settings.cashScore && <> · 자금 {row.cashPoints > 0 ? '+' : ''}{row.cashPoints}</>}
                 </p>
-                {(() => {
-                  const r = revoltRisk(game, p);
-                  return r.chance > 0 && r.target ? (
-                    <p className="revolt-risk" title="출발을 지날 때 주사위가 이 숫자 이하이면 독립 운동이 일어납니다. 이번 바퀴에 새로 확보·개발한 식민지는 안전합니다.">
-                      ✊ 독립 운동 위험 {r.chance}/6 — 출발을 지나면 {COLONIES[r.target].name}{game.colonies[r.target].mortgage ? '(담보 중)' : ''}이(가) 떨어져 나갈 수 있음
-                    </p>
-                  ) : null;
-                })()}
                 <div className="pchips">
                 {game.settings.nationSkills && <SkillChip game={game} player={p} />}
                 <div className="pbadges">

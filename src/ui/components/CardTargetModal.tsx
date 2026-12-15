@@ -44,6 +44,10 @@ export default function CardTargetModal({ game, cardId, onClose }: { game: GameS
       label: r.colonyId
         ? <><Flag id={r.leader} size={16} /> <b>{nationName(r.leader)} · {COLONIES[r.colonyId].name}</b><small>1위 제국 · {COLONIES[r.colonyId].stages[game.colonies[r.colonyId].stage].name} → 1단계 후퇴</small></>
         : <><b>쓸 수 없음</b><small>{r.block}</small></> }];
+  } else if (k.effect === 'LOAN') {
+    options = [{ key: 'loan', action: { type: 'USE_KEY', cardId } as Action,
+      label: p.receivership ? <><b>쓸 수 없음</b><small>국제은행 관리 중에는 더 빌릴 수 없습니다</small></>
+        : <><b>국제은행에서 {won(k.gain ?? 0)} 빌리기</b><small>출발을 지날 때마다 {won(game.settings.loanRepayment)}씩 갚음 · 남은 빚은 자금 점수에서 빠짐</small></> }];
   } else if (k.effect === 'ALLIANCE') {
     options = game.players
       .filter((x) => x.id !== p.id && !x.bankrupt && !isAllied(game, p.id, x.id))

@@ -206,13 +206,22 @@ export function assetRow(s: GameState, p: PlayerState): RankRow {
 export function revoltRisk(s: GameState, p: PlayerState, lap = p.lap): { chance: number; target: string | null } {
   if (!s.settings.colonyRevolt || p.bankrupt) return { chance: 0, target: null };
   const owned = Object.keys(s.colonies).filter((c) => s.colonies[c].owner === p.id);
-  const others = s.players.filter((x) => x.id !== p.id && !x.bankrupt).map((x) => assetRow(s, x).score);
-  const lead = others.length ? assetRow(s, p).score - Math.max(...others) : 0;
-  const byCount = owned.length >= RULES.revoltFrom ? owned.length - RULES.revoltFrom + 1 : 0;
-  const byLead = RULES.revoltLead > 0 && lead >= RULES.revoltLead ? lead - RULES.revoltLead + 1 : 0;
+  const byCount = owned.length >= RULES.revoltFrom ? owned.length - RULES.revoltFrom + 1 : 0; // 조정 22: 식민지 수만
   const target = owned.filter((c) => s.colonies[c].lastDevelopedLap !== lap)
     .sort((a, b) => s.colonies[a].stage - s.colonies[b].stage || s.colonies[a].invested - s.colonies[b].invested)[0] ?? null;
-  return { chance: target ? Math.min(6, byCount + byLead) : 0, target };
+  return { chance: target ? Math.min(6, byCount) : 0, target };
+}
+
+/** 2위와의 점수 차 (1위가 아니면 0 이하) */
+export function leadOverRest(s: GameState, p: PlayerState): number {
+  const others = s.players.filter((x) => x.id !== p.id && !x.bankrupt).map((x) => assetRow(s, x).score);
+  return others.length ? assetRow(s, p).score - Math.max(...others) : 0;
+}
+
+/** 조정 22: 독립 운동 게이지가 차면 단계가 내려갈 식민지 = 가장 많이 개발된 곳 (같으면 무역대금이 큰 곳) */
+export function topDeveloped(s: GameState, id: PlayerId): string | null {
+  return Object.keys(s.colonies).filter((c) => s.colonies[c].owner === id && s.colonies[c].stage > 0)
+    .sort((a, b) => s.colonies[b].stage - s.colonies[a].stage || COLONIES[b].stages[s.colonies[b].stage].toll - COLONIES[a].stages[s.colonies[a].stage].toll)[0] ?? null;
 }
 
 /** 순위: 식민지 점수 → 현금 − 대출 → 총자산. 파산국은 늦게 파산한 순서로 뒤에 */

@@ -149,16 +149,23 @@ describe('출발·대출', () => {
     expect(money(s, 'UK')).toBe(1000 - 10 - 50);
   });
 
-  it('대출 카드를 뽑으면 200만원을 받는다', () => {
+  it('조정 22: 대출 카드는 보관했다가 원할 때 써서 200만원을 받는다', () => {
     let s = newGame();
     s.deck = [keyId('LOAN')];
     s.discard = [];
     getPlayer(s, 'USA').position = 8;
     s.currentIdx = 3;
     s = roll(s, 1); // 파쇼다, 영국 아님 → 황금열쇠
-    expect(s.pending).toMatchObject({ type: 'KEY_DRAWN', kept: false });
-    expect(money(s, 'USA')).toBe(700);
-    expect(getPlayer(s, 'USA').loan).toBe(200);
+    expect(s.pending).toMatchObject({ type: 'KEY_DRAWN', kept: true });
+    expect(money(s, 'USA')).toBe(500);
+    expect(getPlayer(s, 'USA').loan).toBe(0);
+    const u = newGame();
+    getPlayer(u, 'UK').heldCards = [keyId('LOAN')];
+    const used = act(u, { type: 'USE_KEY', cardId: keyId('LOAN') });
+    expect(money(used, 'UK')).toBe(700);
+    expect(getPlayer(used, 'UK').loan).toBe(200);
+    expect(getPlayer(used, 'UK').heldCards).toHaveLength(0);
+    expect(used.pending).toMatchObject({ type: 'NOTICE', then: 'RESUME' });
   });
 });
 
@@ -1119,15 +1126,21 @@ describe('조정 16: 독립 운동', () => {
     expect(pass(f, 2).colonies.algeria.owner).toBe('UK');
     expect(pass(f - 1, 1).colonies.algeria.owner).toBe('UK'); // 한 곳 적으면 일어나지 않음
   });
-  it('1위가 2위보다 revoltLead점 이상 앞서면 앞선 만큼 더 잘 일어난다', () => {
-    // 식민지 5곳(점수 5), 다른 나라는 0점 → 앞선 점수 5 (조정 21: revoltLead 4)
-    const lead = 5;
-    const max = lead - RULES.revoltLead + 1;
-    expect(max).toBeGreaterThan(0);
-    expect(pass(5, max, 0, false).colonies.algeria.owner).toBeNull();
-    expect(pass(5, max + 1, 0, false).colonies.algeria.owner).toBe('UK');
-    // 3점 차는 이제 독립 운동이 일어나지 않는다
-    expect(pass(3, 1, 0, false).colonies.algeria.owner).toBe('UK');
+  it('조정 22: 2위보다 revoltLead점 이상 앞선 채 출발을 지나면 게이지가 1칸, 다 차면 가장 많이 개발된 식민지 1단계 후퇴', () => {
+    // 식민지 3곳(알제리 0단계, 나머지 1단계), 다른 나라는 0점 → 크게 앞섬. 식민지를 잃지는 않는다
+    const one = pass(3, 1, 1, false);
+    expect(getPlayer(one, 'UK').revoltGauge).toBe(1);
+    expect(Object.values(one.colonies).filter((c) => c.owner === 'UK')).toHaveLength(3);
+    expect(one.pending?.type).toBe('NOTICE'); // 결산이 꺼져 있어도 게이지 변화는 알림
+    expect(JSON.stringify(one.pending)).toContain('게이지 1/3');
+    const full = pass(3, 1, 1, false, (g) => { getPlayer(g, 'UK').revoltGauge = RULES.revoltGaugeMax - 1; });
+    expect(getPlayer(full, 'UK').revoltGauge).toBe(0);
+    const stages = Object.values(full.colonies).filter((c) => c.owner === 'UK').map((c) => c.stage).sort();
+    expect(stages).toEqual([0, 0, 1]); // 1단계였던 두 곳 중 한 곳이 0단계로
+    expect(getPlayer(full, 'UK').lapReport?.stageDrop).toBeTruthy();
+    // 앞선 점수가 기준 밑이면 게이지는 0으로
+    const even = pass(3, 6, 1, true, (g) => { getPlayer(g, 'UK').revoltGauge = 2; });
+    expect(getPlayer(even, 'UK').revoltGauge).toBe(0);
   });
   it('조정 20: 이번 바퀴에 새로 확보·개발한 식민지는 독립하지 않고, 다음으로 덜 개발된 곳이 대상', () => {
     const s = pass(f, 1, 0, true, (g) => { g.colonies.algeria.lastDevelopedLap = getPlayer(g, 'UK').lap; });
@@ -1148,7 +1161,7 @@ describe('조정 16: 독립 운동', () => {
     own(s, 'algeria', 'UK', 0);
     const r = revoltRisk(s, getPlayer(s, 'UK'));
     expect(r.target).toBe('algeria');
-    expect(r.chance).toBeGreaterThanOrEqual(2);
+    expect(r.chance).toBeGreaterThanOrEqual(1); // 조정 22: 식민지 수로만 (점수 차는 게이지로)
   });
 });
 

@@ -52,7 +52,8 @@ export interface PlayerState {
   lapStart?: number;
   lapTollIn?: number;
   lapTollOut?: number;
-  lapReport?: { colonies: number; income: number; toll: number; repay: number; bonus: number; mortgagePaid: number; upkeep?: number; revolt?: string; revoltMortgaged?: boolean };
+  lapReport?: { colonies: number; income: number; toll: number; repay: number; bonus: number; mortgagePaid: number; upkeep?: number; revolt?: string; revoltMortgaged?: boolean; gauge?: number; stageDrop?: { colony: string; from: string; to: string } };
+  revoltGauge?: number; // 조정 22: 점수 차 독립 운동 게이지 (0 ~ RULES.revoltGaugeMax)
 }
 
 export interface ColonyState {
