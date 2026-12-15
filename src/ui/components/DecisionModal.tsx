@@ -54,8 +54,8 @@ export default function DecisionModal({ game }: { game: GameState }) {
       : pd.type === 'PAY_TOLL' ? `${tileName(p.position)} 무역대금 ${won(pd.amount)}을 ${nationName(pd.owner)}에 내는 중`
       : pd.type === 'DEBT' ? '자금이 부족해 돈을 마련하는 중'
       : pd.type === 'BUYOUT_CHOOSE' ? `${COLONIES[pd.colonyId].name} 매입 협정 값을 고르는 중`
-      : pd.type === 'QUIZ_OFFER' ? `${SPECIAL_TILES.ethiopia.name} — 문제를 풀지, ${won(SPECIAL_TILES.ethiopia.fee)}을 낼지 고르는 중`
-      : pd.type === 'QUIZ' ? (pd.purpose === 'ethiopia' ? `${SPECIAL_TILES.ethiopia.name} — 문제를 푸는 중 (맞히면 면제)` : `${SPECIAL_TILES.liberia.name} — 문제를 푸는 중 (맞히면 탈출)`)
+      : pd.type === 'QUIZ_OFFER' ? `${SPECIAL_TILES[pd.tile].name} — 문제를 풀지, ${won(SPECIAL_TILES[pd.tile].fee)}을 낼지 고르는 중`
+      : pd.type === 'QUIZ' ? (pd.purpose === 'ethiopia' || pd.purpose === 'china' ? `${SPECIAL_TILES[pd.purpose].name} — 문제를 푸는 중 (맞히면 면제)` : `${SPECIAL_TILES.liberia.name} — 문제를 푸는 중 (맞히면 탈출)`)
       : pd.type === 'MOVE_CHOICE' ? `주사위 ${game.lastRoll.join(' · ')} — 갈 곳을 고르는 중`
       : pd.type === 'NOTICE' && pd.kind === 'tile' ? `${pd.title} 칸 도착${pd.charges?.length ? ` · ${won(pd.charges.reduce((x, c) => x + c.amount, 0))} 내는 중` : ''}`
       : pd.type === 'NOTICE' ? `${pd.title} · ${pd.lines[pd.lines.length - 1].replace('📊 ', '')}`
@@ -259,14 +259,15 @@ export default function DecisionModal({ game }: { game: GameState }) {
         </Modal>
       );
     case 'QUIZ_OFFER': {
-      const t = SPECIAL_TILES.ethiopia;
+      const china = pd.tile === 'china';
+      const t = SPECIAL_TILES[pd.tile];
       return (
         <Modal decision label={t.name} tone="history">
           {who}
-          <h2 className="m-title">☕ {t.name}</h2>
+          <h2 className="m-title">{china ? '🏯' : '☕'} {t.name}</h2>
           <p className="m-line">{t.text}</p>
-          <p className="m-note">독립 유지: {t.historyNote}</p>
-          <p className="m-line"><b>제국주의 문제</b>를 맞히면 커피교역 값을 내지 않습니다. 틀리면 {won(t.fee)}을 냅니다.</p>
+          <p className="m-note">{china ? t.historyNote : `독립 유지: ${t.historyNote}`}</p>
+          <p className="m-line"><b>제국주의 문제</b>를 맞히면 {china ? '납부금' : '커피교역 값'}을 내지 않습니다. 틀리면 {won(t.fee)}을 냅니다.{china && ' 어느 쪽이든 황금열쇠는 뽑습니다.'}</p>
           <div className="btn-row">
             <button className="btn primary big" onClick={() => dispatch({ type: 'TILE_QUIZ', accept: true })} autoFocus>📝 문제 풀기 <small>맞히면 면제</small></button>
             <button className="btn big" onClick={() => dispatch({ type: 'TILE_QUIZ', accept: false })}>{won(t.fee)} 내기</button>

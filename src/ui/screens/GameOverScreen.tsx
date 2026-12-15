@@ -19,7 +19,7 @@ export default function GameOverScreen({ game }: { game: GameState }) {
       <div className="over-card">
         <p className="over-reason">{game.endReason === 'TIME_UP' ? '⏰ 수업 시간 종료 — 식민지 점수 순위' : '💥 다른 나라가 모두 파산했습니다'}</p>
         <h1><Flag id={winner} size={48} /> {NATIONS[winner].name} 승리!</h1>
-        <p className="muted">점수 = 식민지 1곳당 {v.perColony}점 + 식민화 단계마다 {v.perStage}점 + 파쇼다 {v.fashoda}점 + 역사 보너스 + 자금 점수(처음보다 늘어난 돈 {won(RULES.cashPerPoint)}마다 1점, 빚은 빼기) · 동점이면 현금 − 대출이 많은 나라</p>
+        <p className="muted">점수 = 식민지 1곳당 {v.perColony}점 + 식민화 단계마다 {v.perStage}점 + 파쇼다 {v.fashoda}점 + 역사 보너스 + 자금 점수(처음보다 늘어난 돈 {won(RULES.cashPerPoint)}마다 1점, 남은 빚·담보 50만원마다 1점 빼기) · 동점이면 현금 − 대출이 많은 나라</p>
 
         <ol className="rank-list">
           {rows.map((r, i) => (

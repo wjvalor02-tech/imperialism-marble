@@ -1034,6 +1034,19 @@ describe('조정 15: 자금 점수와 매입 협정(합의제)', () => {
     expect(row('USA').score).toBe(0);
   });
 
+  it('조정 21: 담보 갚을 돈도 빚처럼 자금 점수에서 뺀다 (조금이라도 있으면 −1점)', () => {
+    const s = createGame(ALL, K, 3);
+    own(s, 'algeria', 'UK', 0);
+    own(s, 'egypt', 'FRANCE', 0);
+    s.colonies.algeria.mortgage = 6;
+    s.colonies.egypt.mortgage = 55;
+    const row = (id: PlayerId) => computeRanking(s).find((r) => r.id === id)!;
+    expect(row('UK').cashPoints).toBe(-1);
+    expect(row('FRANCE').cashPoints).toBe(-2);
+    s.colonies.algeria.mortgage = 0;
+    expect(row('UK').cashPoints).toBe(0);
+  });
+
   it('식민지 80% 이상에 주인이 생기기 전에는 열리지 않는다', () => {
     expect(buyoutBlock(at(14))).toBe('');
     expect(buyoutBlock(at(15))).toBeNull();
@@ -1107,11 +1120,14 @@ describe('조정 16: 독립 운동', () => {
     expect(pass(f - 1, 1).colonies.algeria.owner).toBe('UK'); // 한 곳 적으면 일어나지 않음
   });
   it('1위가 2위보다 revoltLead점 이상 앞서면 앞선 만큼 더 잘 일어난다', () => {
-    // 식민지 3곳(점수 3), 다른 나라는 0점 → 앞선 점수 3
-    const lead = 3;
+    // 식민지 5곳(점수 5), 다른 나라는 0점 → 앞선 점수 5 (조정 21: revoltLead 4)
+    const lead = 5;
     const max = lead - RULES.revoltLead + 1;
-    expect(pass(3, max, 0, false).colonies.algeria.owner).toBeNull();
-    expect(pass(3, max + 1, 0, false).colonies.algeria.owner).toBe('UK');
+    expect(max).toBeGreaterThan(0);
+    expect(pass(5, max, 0, false).colonies.algeria.owner).toBeNull();
+    expect(pass(5, max + 1, 0, false).colonies.algeria.owner).toBe('UK');
+    // 3점 차는 이제 독립 운동이 일어나지 않는다
+    expect(pass(3, 1, 0, false).colonies.algeria.owner).toBe('UK');
   });
   it('조정 20: 이번 바퀴에 새로 확보·개발한 식민지는 독립하지 않고, 다음으로 덜 개발된 곳이 대상', () => {
     const s = pass(f, 1, 0, true, (g) => { g.colonies.algeria.lastDevelopedLap = getPlayer(g, 'UK').lap; });
@@ -1164,6 +1180,21 @@ describe('조정 18: 문제 칸, 확보 카드, 식민지를 잃는 이유', () 
     expect(money(no, 'UK')).toBe(500 - SPECIAL_TILES.ethiopia.fee);
     const pay = act(act(go(), { type: 'TILE_QUIZ', accept: false }), { type: 'ACK' });
     expect(money(pay, 'UK')).toBe(500 - SPECIAL_TILES.ethiopia.fee);
+  });
+  it('조정 21: 중국 칸도 문제를 맞히면 납부 면제, 틀리거나 납부를 고르면 적립, 어느 쪽이든 황금열쇠', () => {
+    const go = () => { const s = createGame(ALL, Q, 42); getPlayer(s, 'UK').position = 20; return roll(s, 1); };
+    let s = go();
+    expect(s.pending).toMatchObject({ type: 'QUIZ_OFFER', tile: 'china' });
+    s = act(s, { type: 'TILE_QUIZ', accept: true });
+    expect(s.pending).toMatchObject({ type: 'QUIZ', purpose: 'china' });
+    const ok = act(s, { type: 'ANSWER_QUIZ', answer: answerOf(s) });
+    expect(ok.pending).toMatchObject({ type: 'NOTICE', then: 'DRAW_KEY' });
+    expect(act(ok, { type: 'ACK' }).chinaPool).toBe(0);
+    const no = act(act(s, { type: 'ANSWER_QUIZ', answer: !answerOf(s) }), { type: 'ACK' });
+    expect(no.chinaPool).toBe(SPECIAL_TILES.china.fee);
+    const pay = act(go(), { type: 'TILE_QUIZ', accept: false });
+    expect(pay.pending).toMatchObject({ type: 'NOTICE', then: 'DRAW_KEY' });
+    expect(act(pay, { type: 'ACK' }).chinaPool).toBe(SPECIAL_TILES.china.fee);
   });
   it('라이베리아: 주사위 대신 문제를 맞히면 바로 탈출해 굴리고, 틀리면 한 턴 소모', () => {
     const s = createGame(ALL, Q, 42);

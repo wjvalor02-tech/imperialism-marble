@@ -105,8 +105,8 @@ export type Pending =
     }
   | { type: 'KEY_DRAWN'; cardId: string; kept: boolean; result?: string } // result: 바로 쓰인 카드의 결과 한 줄
   | { type: 'KEY_CHOICE'; cardIds: [string, string] }
-  | { type: 'QUIZ'; quizId: string; purpose?: 'ethiopia' | 'liberia' } // purpose 없으면 황금열쇠 퀴즈
-  | { type: 'QUIZ_OFFER'; tile: 'ethiopia' } // 조정 18: 문제를 풀지, 벌금을 낼지
+  | { type: 'QUIZ'; quizId: string; purpose?: 'ethiopia' | 'liberia' | 'china' } // purpose 없으면 황금열쇠 퀴즈
+  | { type: 'QUIZ_OFFER'; tile: 'ethiopia' | 'china' } // 조정 21: 중국 칸도 // 조정 18: 문제를 풀지, 벌금을 낼지
   | { type: 'DEFENSE_PROMPT'; attacker: PlayerId; defender: PlayerId; colonyId: string }
   | { type: 'BUYOUT_CHOOSE'; colonyId: string; owner: PlayerId; then: Continuation } // 매입 협정: 값을 고르는 중 (무역대금은 이미 냄)
   | { type: 'BUYOUT_RESPONSE'; buyer: PlayerId; owner: PlayerId; colonyId: string; price: number; then: Continuation } // 주인이 수락/거절

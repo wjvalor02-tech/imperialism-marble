@@ -183,9 +183,11 @@ export function assetRow(s: GameState, p: PlayerState): RankRow {
   const v = RULES.victoryScore;
   const hb = RULES.historyBonus;
   const history = s.settings.historyBonus ? cols.filter((c) => earnsHistoryBonus(p.id, c)).length * (p.id === 'UK' || p.id === 'FRANCE' ? hb.own : hb.block) : 0;
-  // 조정 19: 처음 자금은 빼고 늘어난 돈만 점수 (줄어도 0점), 남은 빚은 50만원마다 −1점
+  // 조정 19: 처음 자금은 빼고 늘어난 돈만 점수 (줄어도 0점)
+  // 조정 21: 남은 빚(대출 + 담보 갚을 돈)은 50만원마다 −1점, 조금이라도 있으면 −1점 (올림)
+  const mortgage = cols.reduce((sum, c) => sum + (s.colonies[c].mortgage ?? 0), 0);
   const cashPoints = s.settings.cashScore
-    ? Math.floor(Math.max(0, p.money - s.settings.startingMoney) / RULES.cashPerPoint) - Math.floor(p.loan / RULES.cashPerPoint) : 0;
+    ? Math.floor(Math.max(0, p.money - s.settings.startingMoney) / RULES.cashPerPoint) - Math.ceil((p.loan + mortgage) / RULES.cashPerPoint) : 0;
   return {
     id: p.id, cash: p.money, investment, loan: p.loan,
     total: p.bankrupt ? 0 : p.money + investment - p.loan,

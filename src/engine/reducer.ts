@@ -137,7 +137,8 @@ function apply(s: GameState, a: Action): boolean {
     }
     case 'TILE_QUIZ': {
       if (pd?.type !== 'QUIZ_OFFER') return false;
-      if (a.accept) s.pending = { type: 'QUIZ', quizId: QUIZZES[randInt(s, 0, QUIZZES.length - 1)].id, purpose: 'ethiopia' };
+      if (a.accept) s.pending = { type: 'QUIZ', quizId: QUIZZES[randInt(s, 0, QUIZZES.length - 1)].id, purpose: pd.tile };
+      else if (pd.tile === 'china') chinaFee(s);
       else ethiopiaFee(s);
       return true;
     }
@@ -305,6 +306,14 @@ function apply(s: GameState, a: Action): boolean {
           ? { tone: 'good', icon: '⭕', title: '정답 — 커피교역 값 면제', lines: [`${t.name}에 ${won(t.fee)}을 내지 않습니다.`], note: `독립 유지: ${t.historyNote}`, then: 'END_TURN' }
           : { tone: 'info', icon: '❌', title: '오답 — 커피교역 값', lines: [`${t.name}에 ${won(t.fee)}을 냅니다.`], note: `독립 유지: ${t.historyNote}`, then: 'END_TURN',
               charges: [{ to: 'BANK', amount: t.fee, reason: '에티오피아 커피교역 값' }] });
+        return true;
+      }
+      if (pd.purpose === 'china') {
+        const t = SPECIAL_TILES.china;
+        notice(s, correct
+          ? { tone: 'good', icon: '⭕', title: '정답 — 납부 면제', lines: [`중국 공동 식민통치기구에 ${won(t.fee)}을 내지 않고 황금열쇠를 뽑습니다.`], note: t.historyNote, then: 'DRAW_KEY' }
+          : { tone: 'info', icon: '❌', title: '오답 — 납부', lines: [`중국 공동 식민통치기구에 ${won(t.fee)}을 내고 황금열쇠를 뽑습니다.`], note: t.historyNote, then: 'DRAW_KEY',
+              charges: [{ to: 'CHINA_POOL', amount: t.fee, reason: '중국 공동 식민통치기구 납부' }] });
         return true;
       }
       if (pd.purpose === 'liberia') {
@@ -847,9 +856,8 @@ function resolveTile(s: GameState) {
       return;
     }
     case 'china': {
-      const t = SPECIAL_TILES.china;
-      notice(s, { tone: 'history', icon: '🏯', title: t.name, lines: [t.text], note: t.historyNote,
-        charges: [{ to: 'CHINA_POOL', amount: t.fee, reason: '중국 공동 식민통치기구 납부' }], then: 'DRAW_KEY' }); // 납부 후 황금열쇠
+      if (s.settings.tileQuiz) s.pending = { type: 'QUIZ_OFFER', tile: 'china' }; // 조정 21
+      else chinaFee(s);
       return;
     }
     case 'liberia': {
@@ -900,6 +908,12 @@ function afterMove(s: GameState): Continuation {
 }
 
 /** 한 바퀴 결산: 지난 바퀴에 거둔·낸 무역대금과 출발 통과 수입·지출, 자금 변화 */
+function chinaFee(s: GameState) {
+  const t = SPECIAL_TILES.china;
+  notice(s, { tone: 'history', icon: '🏯', title: t.name, lines: [t.text], note: t.historyNote,
+    charges: [{ to: 'CHINA_POOL', amount: t.fee, reason: '중국 공동 식민통치기구 납부' }], then: 'DRAW_KEY' }); // 납부 후 황금열쇠
+}
+
 function ethiopiaFee(s: GameState) {
   const t = SPECIAL_TILES.ethiopia;
   notice(s, { kind: 'tile', tone: 'history', icon: '☕', title: t.name, lines: [t.text], note: `독립 유지: ${t.historyNote}`,
