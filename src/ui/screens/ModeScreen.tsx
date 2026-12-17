@@ -31,6 +31,12 @@ export default function ModeScreen({ onPick, onJoin, onGuide }: { onPick: (m: Ga
         <button className="music-toggle" onClick={onGuide}>📖 게임 방법</button>
         <MusicToggle />
       </div>
+      {/* 웹 주소로 열었을 때만 있는 페이지 (오프라인 파일에서는 숨김) */}
+      {location.protocol.startsWith('http') && (
+        <nav className="legal-links" aria-label="약관·개인정보">
+          <a href="./terms.html">이용약관</a> · <a href="./privacy.html">개인정보처리방침</a>
+        </nav>
+      )}
     </main>
   );
 }

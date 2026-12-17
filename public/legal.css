@@ -1,0 +1,6 @@
+body { margin: 0; background: #f6efe1; color: #2b2118; font: 18px/1.7 system-ui, -apple-system, "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; }
+main { max-width: 760px; margin: 0 auto; padding: 32px 20px 64px; }
+h1 { font-size: 32px; margin: 8px 0 20px; }
+h2 { font-size: 22px; margin: 28px 0 8px; }
+a { color: #8a2a14; font-weight: 700; }
+.date { margin-top: 32px; color: #5a4a3a; }
